@@ -217,6 +217,38 @@ def test_require_claim_parity() -> None:
     ) == oxyjwt.decode(token, secret, algorithms=["HS256"], options=options)
 
 
+def test_falsy_aud_parity() -> None:
+    # PyJWT treats a falsy aud claim as absent: it passes when no audience
+    # is expected. The Rust path used to reject ""/[] with
+    # InvalidAudienceError while OxyJWT's own Python path accepted them.
+    secret = "hmac-secret-32-bytes-long-ok!!!"
+    exp = int(time.time()) + 600
+    for aud in ("", [], None, 0, False):
+        payload = {"sub": "u", "exp": exp, "aud": aud}
+        token = jwt.encode(payload, secret, algorithm="HS256")
+        oxy_token = oxyjwt.encode(payload, secret, algorithm="HS256")
+        assert jwt.decode(
+            token, secret, algorithms=["HS256"]
+        )["sub"] == "u"
+        assert oxyjwt.decode(
+            oxy_token, secret, algorithms=["HS256"]
+        )["sub"] == "u"
+
+    # Non-falsy aud with no expected audience still rejects in both.
+    token = oxyjwt.encode(
+        {"sub": "u", "exp": exp, "aud": "api"}, secret, algorithm="HS256"
+    )
+    with pytest.raises(oxyjwt.InvalidAudienceError):
+        oxyjwt.decode(token, secret, algorithms=["HS256"])
+
+    # Falsy aud with an expected audience: MissingRequiredClaim in both.
+    token = oxyjwt.encode(
+        {"sub": "u", "exp": exp, "aud": ""}, secret, algorithm="HS256"
+    )
+    with pytest.raises(oxyjwt.MissingRequiredClaimError):
+        oxyjwt.decode(token, secret, algorithms=["HS256"], audience="api")
+
+
 def test_fractional_leeway_exp_boundary_parity() -> None:
     secret = "hmac-secret-32-bytes-long-ok!!!"
     now = int(time.time())
