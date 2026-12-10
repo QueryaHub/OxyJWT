@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import ssl
 from datetime import timedelta
+from typing import Any
 
 import oxyjwt
+import oxyjwt._oxyjwt as _oxyjwt
 from oxyjwt import (
     DecodingKey,
     EncodingKey,
@@ -71,3 +73,28 @@ def exercise_public_api() -> None:
 
     _ = oxyjwt.get_unverified_header(tok)
     _ = oxyjwt.decode_unverified(tok)
+
+
+def exercise_bytes_jwk_inputs() -> None:
+    """JWK constructors accept raw UTF-8 bytes since 0.9.0 (CHANGELOG)."""
+    raw = b'{"kty": "oct", "k": "c2VjcmV0", "kid": "k1"}'
+    jwk = PyJWK(raw)
+    jwk_json = PyJWK.from_json(raw)
+    jwks = PyJWKSet.from_json(b'{"keys": [' + raw + b"]}")
+    key: DecodingKey = jwk.key
+    _ = key, jwk_json.key_id, jwks["k1"].key
+
+
+def exercise_native_module_surface() -> None:
+    """Pin the native module's declared return types (regression guard).
+
+    Plain annotated assignments instead of ``typing.assert_type`` so the
+    file keeps type-checking on Python 3.10 (``assert_type`` is 3.11+);
+    a return-type regression to ``Any``/``None`` fails mypy here.
+    """
+    tok = oxyjwt.encode({"sub": "u"}, "secret", algorithm="HS256")
+    claims: dict[str, Any] = _oxyjwt.decode(tok, b"secret", ["HS256"])
+    header: dict[str, Any] = _oxyjwt.get_unverified_header(tok)
+    unverified: dict[str, Any] = _oxyjwt.decode_unverified(tok)
+    parsed: tuple[dict[str, Any], bytes, bytes] = _oxyjwt.jws_parse_compact(tok)
+    _ = claims, header, unverified, parsed[0]
