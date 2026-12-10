@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use jsonwebtoken::errors::{new_error, ErrorKind};
 use jsonwebtoken::get_current_timestamp;
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyDict, PyList, PyString};
+use pyo3::types::{PyDict, PyList, PyString};
 
 use crate::errors;
 use crate::validation::DecodeValidation;
@@ -19,7 +19,10 @@ const REQUIRABLE_SPEC_CLAIMS: [&str; 6] = ["aud", "exp", "iat", "iss", "nbf", "s
 enum NumericClaim {
     Missing,
     Invalid,
-    Value(u64),
+    /// Signed and wider than u64 so negative claims (and floats outside the
+    /// u64 range) can flow through the same comparisons PyJWT makes with
+    /// `int(payload[claim])`, which accepts bools and negatives.
+    Value(i128),
 }
 
 fn parse_numeric_claim_py(value: Option<Bound<'_, PyAny>>) -> NumericClaim {
@@ -29,20 +32,19 @@ fn parse_numeric_claim_py(value: Option<Bound<'_, PyAny>>) -> NumericClaim {
     if value.is_none() {
         return NumericClaim::Invalid;
     }
-    if value.is_instance_of::<PyBool>() {
-        return NumericClaim::Invalid;
+    // PyJWT does int(payload[claim]): a bool is an int (True -> 1,
+    // False -> 0), so accept both instead of rejecting them.
+    if let Ok(b) = value.extract::<bool>() {
+        return NumericClaim::Value(if b { 1 } else { 0 });
     }
     if let Ok(u) = value.extract::<u64>() {
-        NumericClaim::Value(u)
+        NumericClaim::Value(u as i128)
     } else if let Ok(i) = value.extract::<i64>() {
-        if i >= 0 {
-            NumericClaim::Value(i as u64)
-        } else {
-            NumericClaim::Invalid
-        }
+        NumericClaim::Value(i as i128)
     } else if let Ok(f) = value.extract::<f64>() {
-        if f.is_finite() && f >= 0.0 && f < u64::MAX as f64 {
-            NumericClaim::Value(f as u64)
+        if f.is_finite() && f < u64::MAX as f64 {
+            // Rust's `as` truncates toward zero, matching Python's int().
+            NumericClaim::Value(f as i128)
         } else {
             NumericClaim::Invalid
         }
@@ -144,13 +146,19 @@ pub fn validate_claims_dict(
             ));
         }
 
+        let now_i = now as i128;
+        let leeway_i = options.leeway as i128;
+        let reject_i = options.reject_tokens_expiring_in_less_than as i128;
+
         if let NumericClaim::Value(exp) = exp_claim {
-            if exp < options.reject_tokens_expiring_in_less_than {
+            // The max-exp rejection only makes sense for future timestamps;
+            // an already-expired (negative) claim must surface as
+            // ExpiredSignatureError, matching PyJWT.
+            if exp >= 0 && exp < reject_i {
                 return Err(errors::invalid_token("Invalid token"));
             }
             if options.validate_exp
-                && exp.saturating_sub(options.reject_tokens_expiring_in_less_than)
-                    <= now.saturating_sub(options.leeway)
+                && exp.saturating_sub(reject_i) <= now_i.saturating_sub(leeway_i)
             {
                 return Err(errors::ExpiredSignatureError::new_err(
                     "Signature has expired",
@@ -159,7 +167,7 @@ pub fn validate_claims_dict(
         }
 
         if let NumericClaim::Value(nbf) = nbf_claim {
-            if options.validate_nbf && nbf > now.saturating_add(options.leeway) {
+            if options.validate_nbf && nbf > now_i.saturating_add(leeway_i) {
                 return Err(errors::ImmatureSignatureError::new_err(
                     "The token is not yet valid (nbf)",
                 ));
@@ -167,7 +175,7 @@ pub fn validate_claims_dict(
         }
 
         if let NumericClaim::Value(iat) = iat_claim {
-            if decode_val.validate_iat && iat > now.saturating_add(options.leeway) {
+            if decode_val.validate_iat && iat > now_i.saturating_add(leeway_i) {
                 return Err(errors::ImmatureSignatureError::new_err(
                     "The token is not yet valid (iat)",
                 ));

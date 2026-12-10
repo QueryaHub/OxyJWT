@@ -247,6 +247,62 @@ def test_falsy_aud_parity() -> None:
     )
     with pytest.raises(oxyjwt.MissingRequiredClaimError):
         oxyjwt.decode(token, secret, algorithms=["HS256"], audience="api")
+def test_negative_and_bool_numeric_claims_parity() -> None:
+    # PyJWT runs int(payload[claim]): bools become 1/0, floats truncate
+    # toward zero and negatives are accepted. The Rust numeric-claim
+    # parser used to reject bools and negatives with DecodeError, so
+    # `except ExpiredSignatureError` handlers broke against oxyjwt.
+    secret = "hmac-secret-32-bytes-long-ok!!!"
+    now = int(time.time())
+
+    def outcomes(payload: dict) -> tuple:
+        token = jwt.encode(payload, secret, algorithm="HS256")
+        oxy_token = oxyjwt.encode(payload, secret, algorithm="HS256")
+
+        def run(fn, t: str):
+            try:
+                return ("ok", fn(t))
+            except Exception as e:
+                return ("err", type(e).__name__)
+
+        return (
+            run(
+                lambda t: jwt.decode(t, secret, algorithms=["HS256"]), token
+            ),
+            run(
+                lambda t: oxyjwt.decode(t, secret, algorithms=["HS256"]),
+                oxy_token,
+            ),
+        )
+
+    base = {"sub": "u", "exp": now + 300}
+
+    # Negative exp: expired in both.
+    a, b = outcomes({**base, "exp": -1})
+    assert a[0] == b[0] == "err"
+    assert a[1] == b[1] == "ExpiredSignatureError"
+
+    # Negative float exp: int() truncates toward zero (-1.5 -> -1).
+    a, b = outcomes({**base, "exp": -1.5})
+    assert a[0] == b[0] == "err"
+    assert a[1] == b[1] == "ExpiredSignatureError"
+
+    # exp=True: int(True) == 1 -> expired in both.
+    a, b = outcomes({**base, "exp": True})
+    assert a[0] == b[0] == "err"
+    assert a[1] == b[1] == "ExpiredSignatureError"
+
+    # Negative nbf/iat: valid in both.
+    a, b = outcomes({**base, "nbf": -1, "iat": -5})
+    assert a[0] == b[0] == "ok" and a == b
+
+    # Bool nbf/iat: valid in both (True -> 1).
+    a, b = outcomes({**base, "nbf": True, "iat": True})
+    assert a[0] == b[0] == "ok" and a == b
+
+    # Positive float exp truncates toward zero in both (now+300.7).
+    a, b = outcomes({**base, "exp": now + 300.7})
+    assert a[0] == b[0] == "ok" and a == b
 
 
 def test_fractional_leeway_exp_boundary_parity() -> None:
