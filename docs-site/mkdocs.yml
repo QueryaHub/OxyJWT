@@ -1,6 +1,6 @@
 site_name: OxyJWT
 site_description: A Python JWT library powered by a Rust core.
-site_url: https://queryahub.github.io/OxyJWT/
+site_url: https://oxyjwt.queryahub.com/
 repo_url: https://github.com/QueryaHub/OxyJWT
 repo_name: QueryaHub/OxyJWT
 

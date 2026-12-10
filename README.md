@@ -21,7 +21,7 @@
 
 ## ✨ Features
 
-- 🚀 **Blazing Fast**: Up to **4× faster** encoding and **3.3× faster** decoding than PyJWT for HS256 and EdDSA. Built with a single-pass Rust parser, fast Python dispatch, and fat Link-Time Optimization (LTO).
+- 🚀 **Blazing Fast**: Up to **4× faster** encoding and **3.2× faster** decoding than PyJWT for HS256 and EdDSA. Built with a single-pass Rust parser, fast Python dispatch, and fat Link-Time Optimization (LTO).
 - 🔄 **Drop-in PyJWT Replacement**: Fully compatible API for `encode`, `decode`, `decode_complete`, `get_unverified_header`, `PyJWKClient`, and standard claim validation options.
 - 🛡️ **Secure by Default**: Mandatory server-side algorithm allowlists, strictly rejects `alg: "none"`, constant-time signature comparisons, and SSRF-hardened JWKS client with cache and rate limits.
 - 🔑 **Modern Cryptography**: Powered by `aws-lc-rs` (AWS Libcrypto). Supports HMAC, RSA, RSA-PSS, ECDSA, and EdDSA (`Ed25519`).
@@ -157,11 +157,13 @@ claims = oxyjwt.decode(
 ```python
 import oxyjwt
 
+token = oxyjwt.encode({"sub": "service-worker"}, secret, algorithm="HS256")
+
 # Inspect headers without verifying signature (debugging only)
 header = oxyjwt.get_unverified_header(token)
 
 # Retrieve header, claims payload, and raw signature together
-token_data = oxyjwt.decode_complete(token, key, algorithms=["HS256"])
+token_data = oxyjwt.decode_complete(token, secret, algorithms=["HS256"])
 print(token_data["header"])
 print(token_data["payload"])
 print(token_data["signature"])
