@@ -341,6 +341,70 @@ def test_big_numeric_claim_validation_parity() -> None:
             outcome(lambda t: oxyjwt.decode(t, secret, algorithms=["HS256"]))
             == expected
         ), f"oxyjwt disagreeing with expectation for exp={exp!r}"
+def test_missing_required_claim_parity() -> None:
+    # PyJWT's MissingRequiredClaimError carries a `.claim` attribute and
+    # formats as 'Token is missing the "aud" claim'. The Rust exception was
+    # a single-message create_exception: no .claim, and jsonwebtoken's
+    # "Missing required claim: aud" wording.
+    secret = "hmac-secret-32-bytes-long-ok!!!"
+
+    def outcome(fn) -> tuple:
+        try:
+            return ("ok", fn())
+        except Exception as e:
+            return ("err", type(e).__name__, str(e), getattr(e, "claim", None))
+
+    # aud expected but absent: identical message and .claim in both.
+    payload = {"sub": "u", "exp": int(time.time()) + 300}
+    token = jwt.encode(payload, secret, algorithm="HS256")
+    oxy_token = oxyjwt.encode(payload, secret, algorithm="HS256")
+    expected = (
+        "err",
+        "MissingRequiredClaimError",
+        'Token is missing the "aud" claim',
+        "aud",
+    )
+    assert outcome(
+        lambda: jwt.decode(
+            token, secret, algorithms=["HS256"], audience="api"
+        )
+    ) == expected
+    assert outcome(
+        lambda: oxyjwt.decode(
+            oxy_token, secret, algorithms=["HS256"], audience="api"
+        )
+    ) == expected
+
+    # Falsy aud with an expected audience, on the Python validation path
+    # (strict_aud forces Python-side aud handling).
+    falsy_token = oxyjwt.encode(
+        {**payload, "aud": ""}, secret, algorithm="HS256"
+    )
+    got = outcome(
+        lambda: oxyjwt.decode(
+            falsy_token,
+            secret,
+            algorithms=["HS256"],
+            audience="api",
+            options={"strict_aud": True},
+        )
+    )
+    assert got[1:] == expected[1:]
+
+    # require option: the missing claim is named.
+    got = outcome(
+        lambda: oxyjwt.decode(
+            oxy_token,
+            secret,
+            algorithms=["HS256"],
+            options={"require": ["sub", "jti"]},
+        )
+    )
+    assert got[1:] == (
+        "MissingRequiredClaimError",
+        'Token is missing the "jti" claim',
+        "jti",
+    )
 
 
 def test_fractional_leeway_exp_boundary_parity() -> None:

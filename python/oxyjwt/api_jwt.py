@@ -22,7 +22,7 @@ from oxyjwt.exceptions import (
     InvalidIssuerError,
     InvalidSubjectError,
     InvalidTokenError,
-    MissingRequiredClaimError,
+    missing_required_claim,
 )
 from oxyjwt.warnings import InsecureDecodeWarning, RemovedInPyJWT3Warning
 
@@ -592,7 +592,7 @@ class PyJWT:
     ) -> None:
         for claim in options.get("require", []) or []:
             if payload.get(claim) is None:
-                raise MissingRequiredClaimError(claim)
+                raise missing_required_claim(claim)
 
     @staticmethod
     def _validate_iat_fields(
@@ -666,7 +666,7 @@ class PyJWT:
                 return
             raise InvalidAudienceError("Invalid audience")
         if "aud" not in payload or not payload["aud"]:
-            raise MissingRequiredClaimError("aud")
+            raise missing_required_claim("aud")
         audience_claims = payload["aud"]
         if strict:
             if not isinstance(audience, str):
