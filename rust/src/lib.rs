@@ -9,6 +9,17 @@ mod validation;
 
 use pyo3::prelude::*;
 
+// jsonwebtoken's CryptoProvider only auto-selects a backend when exactly one
+// crypto feature is enabled. Enabling both compiles and passes the unit tests
+// (which never touch crypto), but the module then panics on the first
+// sign/verify — turn that runtime trap into a compile error.
+#[cfg(all(feature = "rust_crypto", feature = "aws_lc_rs"))]
+compile_error!(
+    "enable exactly one crypto backend: build with \
+     --no-default-features --features rust_crypto for the pure-Rust stack, \
+     or keep the default aws_lc_rs feature"
+);
+
 #[pymodule]
 fn _oxyjwt(m: &Bound<'_, PyModule>) -> PyResult<()> {
     errors::register(m)?;
