@@ -100,9 +100,8 @@ pub fn encode_error(message: impl Into<String>) -> PyErr {
 /// `except MissingRequiredClaimError as e: e.claim` works like PyJWT's.
 pub fn missing_required_claim(claim: &str) -> PyErr {
     Python::attach(|py| {
-        let err = MissingRequiredClaimError::new_err(format!(
-            "Token is missing the \"{claim}\" claim"
-        ));
+        let err =
+            MissingRequiredClaimError::new_err(format!("Token is missing the \"{claim}\" claim"));
         let value = err.value(py);
         let _ = value.as_any().setattr("claim", claim);
         err
