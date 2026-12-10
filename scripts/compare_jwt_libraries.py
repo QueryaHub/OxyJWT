@@ -14,10 +14,10 @@ import gc
 import json
 import statistics
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
-
+from typing import Any
 
 Payload = dict[str, object]
 Key = str | bytes | object
@@ -86,7 +86,9 @@ def public_pem(key: Any) -> bytes:
     )
 
 
-def build_algorithm_cases(selected_algorithms: set[str] | None = None) -> list[AlgorithmCase]:
+def build_algorithm_cases(
+    selected_algorithms: set[str] | None = None,
+) -> list[AlgorithmCase]:
     from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 
     secret = "benchmark-secret-with-at-least-64-bytes-for-hs512-comparison-padding"
@@ -105,18 +107,69 @@ def build_algorithm_cases(selected_algorithms: set[str] | None = None) -> list[A
     ed_public = public_pem(ed_key)
 
     cases = [
-        AlgorithmCase(name="HS256", family="HMAC", signing_key=secret, verification_key=secret),
-        AlgorithmCase(name="HS384", family="HMAC", signing_key=secret, verification_key=secret),
-        AlgorithmCase(name="HS512", family="HMAC", signing_key=secret, verification_key=secret),
-        AlgorithmCase(name="RS256", family="RSA", signing_key=rsa_private, verification_key=rsa_public),
-        AlgorithmCase(name="RS384", family="RSA", signing_key=rsa_private, verification_key=rsa_public),
-        AlgorithmCase(name="RS512", family="RSA", signing_key=rsa_private, verification_key=rsa_public),
-        AlgorithmCase(name="PS256", family="RSA", signing_key=rsa_private, verification_key=rsa_public),
-        AlgorithmCase(name="PS384", family="RSA", signing_key=rsa_private, verification_key=rsa_public),
-        AlgorithmCase(name="PS512", family="RSA", signing_key=rsa_private, verification_key=rsa_public),
-        AlgorithmCase(name="ES256", family="ECDSA", signing_key=ec256_private, verification_key=ec256_public),
-        AlgorithmCase(name="ES384", family="ECDSA", signing_key=ec384_private, verification_key=ec384_public),
-        AlgorithmCase(name="EdDSA", family="EdDSA", signing_key=ed_private, verification_key=ed_public),
+        AlgorithmCase(
+            name="HS256", family="HMAC", signing_key=secret, verification_key=secret
+        ),
+        AlgorithmCase(
+            name="HS384", family="HMAC", signing_key=secret, verification_key=secret
+        ),
+        AlgorithmCase(
+            name="HS512", family="HMAC", signing_key=secret, verification_key=secret
+        ),
+        AlgorithmCase(
+            name="RS256",
+            family="RSA",
+            signing_key=rsa_private,
+            verification_key=rsa_public,
+        ),
+        AlgorithmCase(
+            name="RS384",
+            family="RSA",
+            signing_key=rsa_private,
+            verification_key=rsa_public,
+        ),
+        AlgorithmCase(
+            name="RS512",
+            family="RSA",
+            signing_key=rsa_private,
+            verification_key=rsa_public,
+        ),
+        AlgorithmCase(
+            name="PS256",
+            family="RSA",
+            signing_key=rsa_private,
+            verification_key=rsa_public,
+        ),
+        AlgorithmCase(
+            name="PS384",
+            family="RSA",
+            signing_key=rsa_private,
+            verification_key=rsa_public,
+        ),
+        AlgorithmCase(
+            name="PS512",
+            family="RSA",
+            signing_key=rsa_private,
+            verification_key=rsa_public,
+        ),
+        AlgorithmCase(
+            name="ES256",
+            family="ECDSA",
+            signing_key=ec256_private,
+            verification_key=ec256_public,
+        ),
+        AlgorithmCase(
+            name="ES384",
+            family="ECDSA",
+            signing_key=ec384_private,
+            verification_key=ec384_public,
+        ),
+        AlgorithmCase(
+            name="EdDSA",
+            family="EdDSA",
+            signing_key=ed_private,
+            verification_key=ed_public,
+        ),
     ]
     if selected_algorithms is None:
         return cases
@@ -163,8 +216,12 @@ def load_adapters() -> list[LibraryAdapter]:
         adapters.append(
             LibraryAdapter(
                 name="PyJWT",
-                encode=lambda payload, algorithm, key: jwt.encode(payload, key, algorithm=algorithm),
-                decode=lambda token, algorithm, key: jwt.decode(token, key, algorithms=[algorithm]),
+                encode=lambda payload, algorithm, key: jwt.encode(
+                    payload, key, algorithm=algorithm
+                ),
+                decode=lambda token, algorithm, key: jwt.decode(
+                    token, key, algorithms=[algorithm]
+                ),
                 prepare_signing_key=prepare_python_signing_key,
                 prepare_verification_key=prepare_python_verification_key,
             )
@@ -349,15 +406,19 @@ def prepare_cases(
                 PreparedCase(
                     library=adapter.name,
                     algorithm=algorithm_case.name,
-                    encode=lambda adapter=adapter, algorithm_case=algorithm_case, encode_key=encode_key: adapter.encode(
-                        payload,
-                        algorithm_case.name,
-                        encode_key,
+                    encode=lambda adapter=adapter, algorithm_case=algorithm_case, encode_key=encode_key: (
+                        adapter.encode(
+                            payload,
+                            algorithm_case.name,
+                            encode_key,
+                        )
                     ),
-                    decode=lambda adapter=adapter, algorithm_case=algorithm_case, token=token, decode_key=decode_key: adapter.decode(
-                        token,
-                        algorithm_case.name,
-                        decode_key,
+                    decode=lambda adapter=adapter, algorithm_case=algorithm_case, token=token, decode_key=decode_key: (
+                        adapter.decode(
+                            token,
+                            algorithm_case.name,
+                            decode_key,
+                        )
                     ),
                 )
             )
@@ -452,7 +513,9 @@ def print_table(results: list[BenchmarkResult], skipped: list[SkippedCase]) -> N
 def print_summary(results: list[BenchmarkResult]) -> None:
     print("\nWinners:")
     for (algorithm, operation), result in benchmark_winners(results):
-        print(f"- {algorithm} {operation}: {result.library} ({result.ops_per_second:,.0f} ops/sec)")
+        print(
+            f"- {algorithm} {operation}: {result.library} ({result.ops_per_second:,.0f} ops/sec)"
+        )
 
 
 def write_json(results: list[BenchmarkResult], path: Path) -> None:
@@ -483,11 +546,15 @@ def write_markdown(results: list[BenchmarkResult], path: Path) -> None:
         )
     lines.extend(["", "## Winners", ""])
     for (algorithm, operation), result in benchmark_winners(results):
-        lines.append(f"- `{algorithm}` `{operation}`: **{result.library}** ({result.ops_per_second:,.0f} ops/sec)")
+        lines.append(
+            f"- `{algorithm}` `{operation}`: **{result.library}** ({result.ops_per_second:,.0f} ops/sec)"
+        )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def benchmark_winners(results: list[BenchmarkResult]) -> list[tuple[tuple[str, str], BenchmarkResult]]:
+def benchmark_winners(
+    results: list[BenchmarkResult],
+) -> list[tuple[tuple[str, str], BenchmarkResult]]:
     winners: dict[tuple[str, str], BenchmarkResult] = {}
     for result in results:
         key = (result.algorithm, result.operation)
@@ -518,7 +585,9 @@ def parse_args() -> argparse.Namespace:
         help="Comma-separated algorithms to benchmark, or 'all'.",
     )
     parser.add_argument("--json", type=Path, help="Write raw results to a JSON file.")
-    parser.add_argument("--markdown", type=Path, help="Write results to a Markdown table.")
+    parser.add_argument(
+        "--markdown", type=Path, help="Write results to a Markdown table."
+    )
     return parser.parse_args()
 
 

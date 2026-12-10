@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import time
 
-import pytest
-
 import oxyjwt
+import pytest
 
 
 def test_decode_requires_algorithms() -> None:
@@ -31,7 +30,6 @@ def test_exact_exp_now_is_expired() -> None:
     token = oxyjwt.encode({"exp": int(time.time())}, "secret")
     with pytest.raises(oxyjwt.ExpiredSignatureError):
         oxyjwt.decode(token, "secret", algorithms=["HS256"])
-
 
 
 def test_immature_token_raises_specific_error() -> None:
@@ -116,9 +114,7 @@ def test_issuer_list_validation() -> None:
     )
     allowed = ["https://primary.example", "https://backup.example"]
 
-    out = oxyjwt.decode(
-        token, "secret", algorithms=["HS256"], issuer=allowed
-    )
+    out = oxyjwt.decode(token, "secret", algorithms=["HS256"], issuer=allowed)
     assert out["iss"] == "https://primary.example"
 
     with pytest.raises(oxyjwt.InvalidIssuerError):
@@ -256,15 +252,17 @@ def test_unverified_decode_subject_with_verify_sub() -> None:
             subject="user-a",
         )
 
-    with pytest.warns(oxyjwt.InsecureDecodeWarning):
-        with pytest.raises(oxyjwt.InvalidSubjectError):
-            oxyjwt.decode(
-                token,
-                "secret",
-                algorithms=["HS256"],
-                options={"verify_signature": False, "verify_sub": True},
-                subject="user-b",
-            )
+    with (
+        pytest.warns(oxyjwt.InsecureDecodeWarning),
+        pytest.raises(oxyjwt.InvalidSubjectError),
+    ):
+        oxyjwt.decode(
+            token,
+            "secret",
+            algorithms=["HS256"],
+            options={"verify_signature": False, "verify_sub": True},
+            subject="user-b",
+        )
 
 
 def test_verify_sub_false_ignores_subject_on_verified_decode() -> None:
@@ -302,9 +300,7 @@ def test_iat_leeway_allows_recent_future_iat() -> None:
         },
         "secret",
     )
-    out = oxyjwt.decode(
-        token, "secret", algorithms=["HS256"], leeway=60
-    )
+    out = oxyjwt.decode(token, "secret", algorithms=["HS256"], leeway=60)
     assert "iat" in out
 
 
@@ -328,9 +324,7 @@ def test_verify_iat_false_skips_iat_check() -> None:
 def test_fractional_leeway_allows_slightly_future_exp() -> None:
     now = int(time.time())
     token = oxyjwt.encode({"exp": now + 1}, "secret")
-    out = oxyjwt.decode(
-        token, "secret", algorithms=["HS256"], leeway=0.9
-    )
+    out = oxyjwt.decode(token, "secret", algorithms=["HS256"], leeway=0.9)
     assert out["exp"] == now + 1
 
 
@@ -338,9 +332,7 @@ def test_fractional_leeway_still_rejects_clearly_expired_token() -> None:
     now = int(time.time())
     token = oxyjwt.encode({"exp": now - 1}, "secret")
     with pytest.raises(oxyjwt.ExpiredSignatureError):
-        oxyjwt.decode(
-            token, "secret", algorithms=["HS256"], leeway=0.5
-        )
+        oxyjwt.decode(token, "secret", algorithms=["HS256"], leeway=0.5)
 
 
 def test_fractional_leeway_allows_slightly_future_iat(monkeypatch) -> None:
@@ -394,18 +386,31 @@ def test_unverified_decode_warns_on_require() -> None:
 
 def test_explicit_typ_validation_success() -> None:
     token = oxyjwt.encode({"sub": "user"}, "secret", headers={"typ": "JWT"})
-    out = oxyjwt.decode(token, "secret", algorithms=["HS256"], typ="JWT", options={"verify_exp": False})
+    out = oxyjwt.decode(
+        token, "secret", algorithms=["HS256"], typ="JWT", options={"verify_exp": False}
+    )
     assert out["sub"] == "user"
 
 
 def test_explicit_typ_validation_mismatch_raises() -> None:
     token = oxyjwt.encode({"sub": "user"}, "secret", headers={"typ": "access+jwt"})
     with pytest.raises(oxyjwt.InvalidTokenError, match="Invalid token type"):
-        oxyjwt.decode(token, "secret", algorithms=["HS256"], typ="id+jwt", options={"verify_exp": False})
+        oxyjwt.decode(
+            token,
+            "secret",
+            algorithms=["HS256"],
+            typ="id+jwt",
+            options={"verify_exp": False},
+        )
 
 
 def test_explicit_typ_validation_missing_raises_when_required() -> None:
     token = oxyjwt.encode({"sub": "user"}, "secret")
     with pytest.raises(oxyjwt.InvalidTokenError, match="Invalid token type"):
-        oxyjwt.decode(token, "secret", algorithms=["HS256"], typ="access+jwt", options={"verify_exp": False})
-
+        oxyjwt.decode(
+            token,
+            "secret",
+            algorithms=["HS256"],
+            typ="access+jwt",
+            options={"verify_exp": False},
+        )

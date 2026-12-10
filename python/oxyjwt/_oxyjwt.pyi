@@ -1,7 +1,5 @@
-from __future__ import annotations
-
-from typing import TYPE_CHECKING, Any, Mapping, Sequence
-
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 # PyJWT-style: InvalidTokenError is the base for token handling errors; DecodeError
 # and others nest under it; InvalidSignatureError nests under DecodeError.
@@ -20,11 +18,13 @@ class InvalidIssuedAtError(InvalidTokenError): ...
 class MissingRequiredClaimError(InvalidTokenError):
     # Set on the instance by errors::missing_required_claim /
     # exceptions.missing_required_claim; PyJWT-shaped .claim attribute.
-    if TYPE_CHECKING:
+    # TYPE_CHECKING (not sys.platform/version_info) guards the instance
+    # attribute declaration — PYI002 only knows platform guards.
+    if TYPE_CHECKING:  # noqa: PYI002
         claim: str
+
 class EncodeError(OxyJWTError): ...
 class InvalidKeyError(OxyJWTError): ...
-
 
 class EncodingKey:
     @staticmethod
@@ -35,7 +35,6 @@ class EncodingKey:
     def from_ec_pem(pem: str | bytes) -> EncodingKey: ...
     @staticmethod
     def from_ed_pem(pem: str | bytes) -> EncodingKey: ...
-
 
 class DecodingKey:
     @staticmethod
@@ -49,23 +48,18 @@ class DecodingKey:
     @staticmethod
     def from_jwk(jwk: str | bytes | Mapping[str, Any]) -> DecodingKey: ...
 
-
 def encode(
     payload: Mapping[str, Any],
     key: str | bytes | EncodingKey,
     algorithm: str = "HS256",
     headers: Mapping[str, Any] | None = None,
 ) -> str: ...
-
-
 def encode_json(
     payload_json: str | bytes,
     key: str | bytes | EncodingKey,
     algorithm: str = "HS256",
     headers: Mapping[str, Any] | None = None,
 ) -> str: ...
-
-
 def decode(
     token: str,
     key: str | bytes | DecodingKey,
@@ -78,8 +72,6 @@ def decode(
     options: Mapping[str, Any] | None = None,
     require: Sequence[str] | None = None,
 ) -> dict[str, Any]: ...
-
-
 def decode_verified_complete(
     token: str,
     key: str | bytes | DecodingKey,
@@ -93,12 +85,8 @@ def decode_verified_complete(
     require: Sequence[str] | None = None,
     detached_payload: bytes | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], bytes]: ...
-
-
 def jws_parse_compact(
     token: str,
 ) -> tuple[dict[str, Any], bytes, bytes]: ...
-
-
 def get_unverified_header(token: str) -> dict[str, Any]: ...
 def decode_unverified(token: str) -> dict[str, Any]: ...

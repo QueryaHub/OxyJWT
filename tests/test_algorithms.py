@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import time
 
-import pytest
-
 import oxyjwt
+import pytest
 
 
 @pytest.mark.parametrize(
@@ -51,7 +50,9 @@ def test_supported_algorithm_names_are_recognized(
     assert decoded["exp"] == payload["exp"]
 
 
-@pytest.mark.parametrize("algorithm", ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512"])
+@pytest.mark.parametrize(
+    "algorithm", ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512"]
+)
 def test_rsa_encoding_key_signs_correctly_across_repeated_calls(
     algorithm: str, rsa_pair: object
 ) -> None:

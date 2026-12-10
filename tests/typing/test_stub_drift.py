@@ -5,6 +5,7 @@ stub can silently drift from what the Rust core actually exports (a new
 function missing from the stub, or a stubbed name the module no longer
 registers). Runs under plain pytest — no mypy invocation needed.
 """
+
 from __future__ import annotations
 
 import ast
@@ -48,21 +49,31 @@ def _stub_defined_names() -> dict[str, set[str]]:
 
 
 def _public_members(obj: object) -> set[str]:
-    baseline = dir(Exception) if isinstance(obj, type) and issubclass(obj, Exception) else dir(object)
+    baseline = (
+        dir(Exception)
+        if isinstance(obj, type) and issubclass(obj, Exception)
+        else dir(object)
+    )
     base = set(baseline)
     return {name for name in dir(obj) if not name.startswith("_") and name not in base}
 
 
 def test_stub_defines_every_public_native_name() -> None:
     defined = _stub_defined_names()
-    missing = {name for name in dir(native) if not name.startswith("_")} - defined["__top__"]
+    missing = {name for name in dir(native) if not name.startswith("_")} - defined[
+        "__top__"
+    ]
     assert not missing, f"_oxyjwt.pyi is missing public names: {sorted(missing)}"
 
 
 def test_stub_has_no_phantom_names() -> None:
     defined = _stub_defined_names()
-    phantom = defined["__top__"] - {name for name in dir(native) if not name.startswith("_")}
-    assert not phantom, f"_oxyjwt.pyi defines names the module does not export: {sorted(phantom)}"
+    phantom = defined["__top__"] - {
+        name for name in dir(native) if not name.startswith("_")
+    }
+    assert not phantom, (
+        f"_oxyjwt.pyi defines names the module does not export: {sorted(phantom)}"
+    )
 
 
 def test_stub_class_members_match_native() -> None:

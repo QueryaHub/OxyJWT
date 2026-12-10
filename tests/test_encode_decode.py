@@ -5,9 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import orjson
-import pytest
-
 import oxyjwt
+import pytest
 
 
 def _payload() -> dict[str, object]:
@@ -67,7 +66,9 @@ def test_decode_nested_claim_without_json_roundtrip(
 
 
 def test_decode_complete_returns_header_and_signature() -> None:
-    token = oxyjwt.encode(_payload(), "secret", algorithm="HS256", headers={"kid": "k1"})
+    token = oxyjwt.encode(
+        _payload(), "secret", algorithm="HS256", headers={"kid": "k1"}
+    )
     out = oxyjwt.decode_complete(
         token,
         "secret",
@@ -83,16 +84,21 @@ def test_decode_complete_returns_header_and_signature() -> None:
 
 
 def test_hs256_roundtrip_with_raw_secret() -> None:
-    token = oxyjwt.encode(_payload(), "secret", algorithm="HS256", headers={"kid": "key-1"})
+    token = oxyjwt.encode(
+        _payload(), "secret", algorithm="HS256", headers={"kid": "key-1"}
+    )
 
     assert oxyjwt.get_unverified_header(token)["kid"] == "key-1"
-    assert oxyjwt.decode(
-        token,
-        "secret",
-        algorithms=["HS256"],
-        audience="api",
-        issuer="issuer",
-    )["sub"] == "user-123"
+    assert (
+        oxyjwt.decode(
+            token,
+            "secret",
+            algorithms=["HS256"],
+            audience="api",
+            issuer="issuer",
+        )["sub"]
+        == "user-123"
+    )
 
 
 @pytest.mark.parametrize("algorithm", ["HS256", "HS384", "HS512"])
@@ -114,7 +120,9 @@ def test_hmac_key_objects_roundtrip(algorithm: str) -> None:
     assert decoded["role"] == "admin"
 
 
-@pytest.mark.parametrize("algorithm", ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512"])
+@pytest.mark.parametrize(
+    "algorithm", ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512"]
+)
 def test_rsa_and_pss_roundtrip(algorithm: str, rsa_pair: object) -> None:
     token = oxyjwt.encode(_payload(), rsa_pair.encoding_key, algorithm=algorithm)
     decoded = oxyjwt.decode(
@@ -347,13 +355,17 @@ def test_encode_json_with_headers_and_key_objects() -> None:
 def test_encode_json_pyjwt_class_instance() -> None:
     inst = oxyjwt.PyJWT()
     token = inst.encode_json('{"sub": "user-4"}', "secret")
-    decoded = inst.decode(token, "secret", algorithms=["HS256"], options={"verify_exp": False})
+    decoded = inst.decode(
+        token, "secret", algorithms=["HS256"], options={"verify_exp": False}
+    )
     assert decoded["sub"] == "user-4"
 
 
 def test_encode_json_whitespace_tolerance() -> None:
-    token = oxyjwt.encode_json("  \n\t {\"sub\": \"ws\"} \r\n ", "secret")
-    decoded = oxyjwt.decode(token, "secret", algorithms=["HS256"], options={"verify_exp": False})
+    token = oxyjwt.encode_json('  \n\t {"sub": "ws"} \r\n ', "secret")
+    decoded = oxyjwt.decode(
+        token, "secret", algorithms=["HS256"], options={"verify_exp": False}
+    )
     assert decoded["sub"] == "ws"
 
 
@@ -362,16 +374,22 @@ def test_encode_json_invalid_payload_error() -> None:
         with pytest.raises(oxyjwt.EncodeError, match="Expecting a dict object"):
             oxyjwt.encode_json(invalid, "secret")
 
-    with pytest.raises(oxyjwt.EncodeError, match="payload_json must be a UTF-8 str or bytes"):
+    with pytest.raises(
+        oxyjwt.EncodeError, match="payload_json must be a UTF-8 str or bytes"
+    ):
         oxyjwt.encode_json(12345, "secret")  # type: ignore[arg-type]
 
-    with pytest.raises(oxyjwt.EncodeError, match="payload_json must be a UTF-8 str or bytes"):
+    with pytest.raises(
+        oxyjwt.EncodeError, match="payload_json must be a UTF-8 str or bytes"
+    ):
         oxyjwt.encode_json({"sub": "dict"}, "secret")  # type: ignore[arg-type]
 
 
 def test_encode_json_algorithm_override_rejected() -> None:
     with pytest.raises(oxyjwt.InvalidAlgorithmError, match="cannot override"):
-        oxyjwt.encode_json('{"sub": "u"}', "secret", algorithm="HS256", headers={"alg": "RS256"})
+        oxyjwt.encode_json(
+            '{"sub": "u"}', "secret", algorithm="HS256", headers={"alg": "RS256"}
+        )
 
 
 def test_encode_static_header_equivalence() -> None:
@@ -411,7 +429,3 @@ def test_unrequested_aud_rejected_by_rust() -> None:
     token_with_aud = oxyjwt.encode_json('{"sub": "u", "aud": "api"}', secret)
     with pytest.raises(oxyjwt.InvalidAudienceError, match="Invalid audience"):
         oxyjwt.decode(token_with_aud, secret, algorithms=["HS256"])
-
-
-
-

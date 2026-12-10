@@ -1,4 +1,5 @@
 """RSA and EC JWK / JWKS parity with PyJWT (issue #27)."""
+
 from __future__ import annotations
 
 import base64
@@ -6,11 +7,10 @@ from dataclasses import dataclass
 from typing import Any
 
 import jwt
+import oxyjwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
-
-import oxyjwt
 from oxyjwt.jwk import PyJWK, PyJWKSet
 
 

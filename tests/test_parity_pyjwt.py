@@ -3,13 +3,12 @@ from __future__ import annotations
 import base64
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 import jwt
 import jwt.api_jwt as pyjwt_api
-import pytest
-
 import oxyjwt
+import pytest
 
 
 def _b64u(b: bytes) -> str:
@@ -227,12 +226,8 @@ def test_falsy_aud_parity() -> None:
         payload = {"sub": "u", "exp": exp, "aud": aud}
         token = jwt.encode(payload, secret, algorithm="HS256")
         oxy_token = oxyjwt.encode(payload, secret, algorithm="HS256")
-        assert jwt.decode(
-            token, secret, algorithms=["HS256"]
-        )["sub"] == "u"
-        assert oxyjwt.decode(
-            oxy_token, secret, algorithms=["HS256"]
-        )["sub"] == "u"
+        assert jwt.decode(token, secret, algorithms=["HS256"])["sub"] == "u"
+        assert oxyjwt.decode(oxy_token, secret, algorithms=["HS256"])["sub"] == "u"
 
     # Non-falsy aud with no expected audience still rejects in both.
     token = oxyjwt.encode(
@@ -247,6 +242,8 @@ def test_falsy_aud_parity() -> None:
     )
     with pytest.raises(oxyjwt.MissingRequiredClaimError):
         oxyjwt.decode(token, secret, algorithms=["HS256"], audience="api")
+
+
 def test_negative_and_bool_numeric_claims_parity() -> None:
     # PyJWT runs int(payload[claim]): bools become 1/0, floats truncate
     # toward zero and negatives are accepted. The Rust numeric-claim
@@ -266,9 +263,7 @@ def test_negative_and_bool_numeric_claims_parity() -> None:
                 return ("err", type(e).__name__)
 
         return (
-            run(
-                lambda t: jwt.decode(t, secret, algorithms=["HS256"]), token
-            ),
+            run(lambda t: jwt.decode(t, secret, algorithms=["HS256"]), token),
             run(
                 lambda t: oxyjwt.decode(t, secret, algorithms=["HS256"]),
                 oxy_token,
@@ -322,25 +317,31 @@ def test_big_numeric_claim_validation_parity() -> None:
         (-(10**40), "ExpiredSignatureError"),
     ]
     for exp, expected in cases:
-        token = jwt.encode(
-            {"sub": "u", "exp": exp}, secret, algorithm="HS256"
-        )
+        token = jwt.encode({"sub": "u", "exp": exp}, secret, algorithm="HS256")
 
-        def outcome(fn) -> str:
+        def outcome(t: str, fn) -> str:
             try:
-                fn(token)
+                fn(t)
                 return "ok"
             except Exception as e:
                 return type(e).__name__
 
         assert (
-            outcome(lambda t: jwt.decode(t, secret, algorithms=["HS256"]))
+            outcome(
+                token,
+                lambda t: jwt.decode(t, secret, algorithms=["HS256"]),
+            )
             == expected
         ), f"pyjwt disagreeing with expectation for exp={exp!r}"
         assert (
-            outcome(lambda t: oxyjwt.decode(t, secret, algorithms=["HS256"]))
+            outcome(
+                token,
+                lambda t: oxyjwt.decode(t, secret, algorithms=["HS256"]),
+            )
             == expected
         ), f"oxyjwt disagreeing with expectation for exp={exp!r}"
+
+
 def test_missing_required_claim_parity() -> None:
     # PyJWT's MissingRequiredClaimError carries a `.claim` attribute and
     # formats as 'Token is missing the "aud" claim'. The Rust exception was
@@ -364,22 +365,22 @@ def test_missing_required_claim_parity() -> None:
         'Token is missing the "aud" claim',
         "aud",
     )
-    assert outcome(
-        lambda: jwt.decode(
-            token, secret, algorithms=["HS256"], audience="api"
+    assert (
+        outcome(lambda: jwt.decode(token, secret, algorithms=["HS256"], audience="api"))
+        == expected
+    )
+    assert (
+        outcome(
+            lambda: oxyjwt.decode(
+                oxy_token, secret, algorithms=["HS256"], audience="api"
+            )
         )
-    ) == expected
-    assert outcome(
-        lambda: oxyjwt.decode(
-            oxy_token, secret, algorithms=["HS256"], audience="api"
-        )
-    ) == expected
+        == expected
+    )
 
     # Falsy aud with an expected audience, on the Python validation path
     # (strict_aud forces Python-side aud handling).
-    falsy_token = oxyjwt.encode(
-        {**payload, "aud": ""}, secret, algorithm="HS256"
-    )
+    falsy_token = oxyjwt.encode({**payload, "aud": ""}, secret, algorithm="HS256")
     got = outcome(
         lambda: oxyjwt.decode(
             falsy_token,
@@ -447,16 +448,14 @@ def test_fractional_leeway_iat_parity(monkeypatch) -> None:
     secret = "hmac-secret-32-bytes-long-ok!!!"
 
     def decode_both(token: str) -> dict:
-        return oxyjwt.decode(
-            token, secret, algorithms=["HS256"], leeway=0.4
-        )
+        return oxyjwt.decode(token, secret, algorithms=["HS256"], leeway=0.4)
 
     # Slightly-future iat: both accept.
     payload = {"sub": "u", "iat": base + 1, "exp": base + 3600}
     token = jwt.encode(payload, secret, algorithm="HS256")
-    assert jwt.decode(
-        token, secret, algorithms=["HS256"], leeway=0.4
-    ) == decode_both(token)
+    assert jwt.decode(token, secret, algorithms=["HS256"], leeway=0.4) == decode_both(
+        token
+    )
 
     # Clearly-future iat: both reject with the same exception.
     payload2 = {"sub": "u", "iat": base + 2, "exp": base + 3600}
@@ -493,9 +492,7 @@ def test_decode_complete_shape_parity() -> None:
     cj = jwt.decode_complete(token, secret, algorithms=["HS256"])
     co = oxyjwt.decode_complete(token, secret, algorithms=["HS256"])
     assert cj["payload"] == co["payload"]
-    assert json.loads(json.dumps(cj["header"])) == json.loads(
-        json.dumps(co["header"])
-    )
+    assert json.loads(json.dumps(cj["header"])) == json.loads(json.dumps(co["header"]))
     assert cj["signature"] == co["signature"]
 
 

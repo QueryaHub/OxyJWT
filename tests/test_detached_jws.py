@@ -1,14 +1,14 @@
 """RFC 7797 detached payload decode (issue #26)."""
+
 from __future__ import annotations
 
 import json
 import time
 
 import jwt
+import oxyjwt
 import pytest
 from jwt.api_jws import PyJWS
-
-import oxyjwt
 
 
 def _make_rfc7797_token(
@@ -36,9 +36,7 @@ def test_detached_decode_parity_with_pyjwt() -> None:
         token, "secret", algorithms=["HS256"], detached_payload=payload
     )
     assert (
-        oxyjwt.decode(
-            token, "secret", algorithms=["HS256"], detached_payload=payload
-        )
+        oxyjwt.decode(token, "secret", algorithms=["HS256"], detached_payload=payload)
         == expected
     )
 
@@ -61,20 +59,16 @@ def test_detached_requires_payload_when_b64_false() -> None:
 
 
 def test_detached_wrong_payload_fails_verification() -> None:
-    token, payload = _make_rfc7797_token()
+    token, _ = _make_rfc7797_token()
     tampered = json.dumps({"sub": "other", "exp": 9_999_999_999}).encode()
     with pytest.raises(oxyjwt.InvalidSignatureError):
-        oxyjwt.decode(
-            token, "secret", algorithms=["HS256"], detached_payload=tampered
-        )
+        oxyjwt.decode(token, "secret", algorithms=["HS256"], detached_payload=tampered)
 
 
 def test_detached_expired_payload_rejected_in_rust() -> None:
     token, payload = _make_rfc7797_token({"sub": "u", "exp": 1})
     with pytest.raises(oxyjwt.ExpiredSignatureError):
-        oxyjwt.decode(
-            token, "secret", algorithms=["HS256"], detached_payload=payload
-        )
+        oxyjwt.decode(token, "secret", algorithms=["HS256"], detached_payload=payload)
 
 
 def test_get_unverified_header_rfc7797() -> None:
@@ -95,7 +89,4 @@ def test_detached_rejects_unsupported_crit_parameter() -> None:
         is_payload_detached=True,
     )
     with pytest.raises(oxyjwt.InvalidTokenError, match="Unsupported critical header"):
-        oxyjwt.decode(
-            token, "secret", algorithms=["HS256"], detached_payload=body
-        )
-
+        oxyjwt.decode(token, "secret", algorithms=["HS256"], detached_payload=body)

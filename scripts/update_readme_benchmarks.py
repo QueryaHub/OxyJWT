@@ -77,7 +77,9 @@ def format_table(lookup: dict[tuple[str, str, str], float]) -> str:
 
         if oxy_ops > 0 and py_ops > 0:
             ratio = oxy_ops / py_ops
-            speedup = f"**~{ratio:.1f}× faster** 🚀" if ratio >= 1.0 else f"**{ratio:.2f}×**"
+            speedup = (
+                f"**~{ratio:.1f}× faster** 🚀" if ratio >= 1.0 else f"**{ratio:.2f}×**"
+            )
         elif oxy_ops > 0:
             speedup = "**Leader** 🚀"
         else:

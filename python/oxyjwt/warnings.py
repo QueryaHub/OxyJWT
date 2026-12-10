@@ -17,4 +17,3 @@ class PyJWKSetSkipWarning(UserWarning):
 
 class InsecureJWKSUriWarning(UserWarning):
     """Emitted when fetching JWKS over unencrypted HTTP (RFC 8725 §3.10)."""
-

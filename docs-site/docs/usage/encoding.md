@@ -71,14 +71,18 @@ Use the EC constructor for `ES256` and `ES384`:
 
 ```python
 signing_key = oxyjwt.EncodingKey.from_ec_pem(ec_private_pem)
-token = oxyjwt.encode({"sub": "user-123", "exp": 1893456000}, signing_key, algorithm="ES256")
+token = oxyjwt.encode(
+    {"sub": "user-123", "exp": 1893456000}, signing_key, algorithm="ES256"
+)
 ```
 
 Use the EdDSA constructor for `EdDSA`:
 
 ```python
 signing_key = oxyjwt.EncodingKey.from_ed_pem(ed25519_private_pem)
-token = oxyjwt.encode({"sub": "user-123", "exp": 1893456000}, signing_key, algorithm="EdDSA")
+token = oxyjwt.encode(
+    {"sub": "user-123", "exp": 1893456000}, signing_key, algorithm="EdDSA"
+)
 ```
 
 ## Headers
@@ -107,11 +111,13 @@ import orjson
 import oxyjwt
 
 # Pre-serialized payload bytes
-payload_bytes = orjson.dumps({
-    "sub": "user-123",
-    "role": "admin",
-    "exp": 1893456000,
-})
+payload_bytes = orjson.dumps(
+    {
+        "sub": "user-123",
+        "role": "admin",
+        "exp": 1893456000,
+    }
+)
 
 # Directly sign without re-serializing
 token = oxyjwt.encode_json(

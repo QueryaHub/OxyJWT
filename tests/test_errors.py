@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import time
 
-import pytest
-
 import oxyjwt
+import pytest
 
 
 def test_invalid_signature_error() -> None:
@@ -81,12 +80,16 @@ def test_decode_rejects_missing_or_non_string_alg_in_header() -> None:
 def test_decode_rejects_non_object_header() -> None:
     # [1, 2]
     t1 = "WzEsMl0.e30.sig"
-    with pytest.raises(oxyjwt.DecodeError, match="Invalid header string: must be a json object"):
+    with pytest.raises(
+        oxyjwt.DecodeError, match="Invalid header string: must be a json object"
+    ):
         oxyjwt.decode(t1, "secret", algorithms=["HS256"])
 
     # "string"
     t2 = "InN0cmluZyI.e30.sig"
-    with pytest.raises(oxyjwt.DecodeError, match="Invalid header string: must be a json object"):
+    with pytest.raises(
+        oxyjwt.DecodeError, match="Invalid header string: must be a json object"
+    ):
         oxyjwt.decode(t2, "secret", algorithms=["HS256"])
 
 

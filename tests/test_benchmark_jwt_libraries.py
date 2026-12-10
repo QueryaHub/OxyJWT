@@ -8,6 +8,7 @@ check with tightened OxyJWT vs PyJWT ratio gates (see ``_MIN_OXY_VS_PYJWT_*``).
 **Full comparison (scheduled / manual):** ``.github/workflows/benchmarks.yml`` and
 ``scripts/compare_jwt_libraries.py`` with higher iteration counts; artifact Markdown only.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -59,10 +60,14 @@ def _median_ops(result: object) -> float:
 
 def _assert_oxyjwt_hs256_smoke(results: list[object], *, mod: object) -> None:
     oxy_enc = next(
-        r for r in results if r.library == "OxyJWT" and r.operation == "encode"  # type: ignore[attr-defined]
+        r
+        for r in results
+        if r.library == "OxyJWT" and r.operation == "encode"  # type: ignore[attr-defined]
     )
     oxy_dec = next(
-        r for r in results if r.library == "OxyJWT" and r.operation == "decode"  # type: ignore[attr-defined]
+        r
+        for r in results
+        if r.library == "OxyJWT" and r.operation == "decode"  # type: ignore[attr-defined]
     )
     oxy_enc_ops = _median_ops(oxy_enc)
     oxy_dec_ops = _median_ops(oxy_dec)
