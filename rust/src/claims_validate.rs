@@ -41,9 +41,16 @@ fn parse_numeric_claim_py(value: Option<Bound<'_, PyAny>>) -> NumericClaim {
         NumericClaim::Value(u as i128)
     } else if let Ok(i) = value.extract::<i64>() {
         NumericClaim::Value(i as i128)
+    } else if let Ok(i) = value.extract::<i128>() {
+        // Arbitrary-precision Python ints beyond i64 (PyJWT's int()
+        // accepts them; exp = 10**25 must not become a parse error).
+        NumericClaim::Value(i)
     } else if let Ok(f) = value.extract::<f64>() {
-        if f.is_finite() && f < u64::MAX as f64 {
-            // Rust's `as` truncates toward zero, matching Python's int().
+        // Catches floats and ints beyond i128 (10**40): Rust's `as`
+        // saturates at the i128 bounds, which lands such values on the
+        // same side of any realistic clock as Python's arbitrary-precision
+        // int() would.
+        if f.is_finite() {
             NumericClaim::Value(f as i128)
         } else {
             NumericClaim::Invalid
