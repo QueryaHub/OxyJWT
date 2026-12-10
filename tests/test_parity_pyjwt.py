@@ -3,9 +3,10 @@ from __future__ import annotations
 import base64
 import json
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import jwt
+import jwt.api_jwt as pyjwt_api
 import pytest
 
 import oxyjwt
@@ -234,6 +235,46 @@ def test_fractional_leeway_exp_boundary_parity() -> None:
         algorithms=["HS256"],
         leeway=0.9,
     )
+
+
+def test_fractional_leeway_iat_parity(monkeypatch) -> None:
+    # Both libraries read the clock differently (PyJWT: datetime.now,
+    # OxyJWT: time.time), so freeze both at base+0.75. An iat of base+1
+    # is "slightly in the future": PyJWT accepts it with leeway=0.4, and
+    # OxyJWT must too — before the verify_iat handoff fix the Rust path
+    # (leeway rounded 0.4 -> 0) rejected it.
+    base = 1_800_000_000
+    frozen = base + 0.75
+
+    class _FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(frozen, tz=tz)
+
+    monkeypatch.setattr(time, "time", lambda: frozen)
+    monkeypatch.setattr(pyjwt_api, "datetime", _FrozenDatetime)
+
+    secret = "hmac-secret-32-bytes-long-ok!!!"
+
+    def decode_both(token: str) -> dict:
+        return oxyjwt.decode(
+            token, secret, algorithms=["HS256"], leeway=0.4
+        )
+
+    # Slightly-future iat: both accept.
+    payload = {"sub": "u", "iat": base + 1, "exp": base + 3600}
+    token = jwt.encode(payload, secret, algorithm="HS256")
+    assert jwt.decode(
+        token, secret, algorithms=["HS256"], leeway=0.4
+    ) == decode_both(token)
+
+    # Clearly-future iat: both reject with the same exception.
+    payload2 = {"sub": "u", "iat": base + 2, "exp": base + 3600}
+    token2 = jwt.encode(payload2, secret, algorithm="HS256")
+    with pytest.raises(jwt.ImmatureSignatureError):
+        jwt.decode(token2, secret, algorithms=["HS256"], leeway=0.4)
+    with pytest.raises(oxyjwt.ImmatureSignatureError):
+        decode_both(token2)
 
 
 def test_leeway_timedelta_parity() -> None:
