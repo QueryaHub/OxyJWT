@@ -71,5 +71,8 @@ jobs:
       - name: Install typing dependencies
         run: .venv/bin/python -m pip install -U pip mypy orjson
 
+      - name: Version consistency (RELEASING.md step 1)
+        run: python scripts/check_versions.py
+
       - name: Mypy (public stubs + smoke)
         run: .venv/bin/python -m mypy python/oxyjwt tests/typing/test_public_api.py
