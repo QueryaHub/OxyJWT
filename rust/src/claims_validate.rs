@@ -219,32 +219,24 @@ pub fn validate_claims_dict(
 
     if options.validate_aud {
         let aud_claim = claims.get_item("aud").ok().flatten();
+        // PyJWT treats a falsy aud claim (None/False/0/""/[]) as absent:
+        // it passes when no audience is expected, and raises
+        // MissingRequiredClaim when one is. `is_truthy()` is exactly
+        // PyObject_IsTrue, i.e. Python truthiness; on the (practically
+        // unreachable) __bool__ error we treat the claim as truthy, which
+        // routes it to the audience-matching arm below.
         match (aud_claim, options.aud.as_ref()) {
-            (Some(_), None) => {
-                return Err(errors::InvalidAudienceError::new_err("Invalid audience"))
+            (Some(val), None) => {
+                if val.is_truthy().unwrap_or(true) {
+                    return Err(errors::InvalidAudienceError::new_err("Invalid audience"));
+                }
             }
             (None, Some(_)) => {
                 return Err(errors::from_jwt_decode_error(new_error(
                     ErrorKind::MissingRequiredClaim("aud".to_string()),
                 )));
             }
-            (Some(val), Some(_)) if val.is_none() => {
-                return Err(errors::from_jwt_decode_error(new_error(
-                    ErrorKind::MissingRequiredClaim("aud".to_string()),
-                )));
-            }
-            (Some(val), Some(_))
-                if val.is_instance_of::<PyString>()
-                    && val.extract::<&str>().is_ok_and(|s| s.is_empty()) =>
-            {
-                return Err(errors::from_jwt_decode_error(new_error(
-                    ErrorKind::MissingRequiredClaim("aud".to_string()),
-                )));
-            }
-            (Some(val), Some(_))
-                if val.is_instance_of::<PyList>()
-                    && val.cast::<PyList>().is_ok_and(|l| l.is_empty()) =>
-            {
+            (Some(val), Some(_)) if !val.is_truthy().unwrap_or(true) => {
                 return Err(errors::from_jwt_decode_error(new_error(
                     ErrorKind::MissingRequiredClaim("aud".to_string()),
                 )));
