@@ -7,6 +7,27 @@ on:
   workflow_call:
 
 jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        # Capped range: a ruff minor can change defaults and break the gate
+        # without a repo change; bump deliberately.
+        run: python -m pip install --upgrade pip "ruff>=0.17,<0.18"
+
+      - name: Ruff check
+        run: python -m ruff check .
+
+      - name: Ruff format
+        run: python -m ruff format --check .
+
   test:
     name: Test Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest

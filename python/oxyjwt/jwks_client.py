@@ -1,4 +1,5 @@
 """PyJWKClient — fetch JWKS over HTTP (stdlib urllib only)."""
+
 from __future__ import annotations
 
 import ssl
@@ -7,7 +8,8 @@ import time
 import urllib.error
 import urllib.request
 from collections import OrderedDict
-from typing import Any, Mapping, cast
+from collections.abc import Mapping
+from typing import Any, cast
 from urllib.parse import urlparse
 
 import orjson
@@ -65,9 +67,12 @@ class PyJWKClient:
         if parsed.scheme not in ("http", "https"):
             raise ValueError("uri must use http or https scheme")
         if require_https and parsed.scheme != "https":
-            raise PyJWKClientError("JWKS uri must use https when require_https is enabled")
+            raise PyJWKClientError(
+                "JWKS uri must use https when require_https is enabled"
+            )
         if parsed.scheme == "http":
             import warnings
+
             warnings.warn(
                 "JWKS URI is using unencrypted HTTP protocol; keys should be retrieved over HTTPS (RFC 8725 §3.10)",
                 InsecureJWKSUriWarning,

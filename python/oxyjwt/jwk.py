@@ -1,9 +1,11 @@
 """PyJWK / PyJWKSet — minimal PyJWT-compatible facades on DecodingKey.from_jwk."""
+
 from __future__ import annotations
 
 import threading
 import warnings
-from typing import Any, Mapping, cast
+from collections.abc import Mapping
+from typing import Any, cast
 
 import orjson
 
@@ -26,13 +28,13 @@ def _as_dict(jwk: Mapping[str, Any] | str | bytes) -> dict[str, Any]:
 def _reject_encryption_jwk(data: dict[str, Any]) -> None:
     use = data.get("use")
     if use is not None and str(use).lower() == "enc":
-        raise PyJWKError(
-            "JWK with use=enc cannot be used for signature verification"
-        )
+        raise PyJWKError("JWK with use=enc cannot be used for signature verification")
 
 
 class PyJWK:
-    def __init__(self, jwk: Mapping[str, Any] | str | bytes, algorithm: str | None = None) -> None:
+    def __init__(
+        self, jwk: Mapping[str, Any] | str | bytes, algorithm: str | None = None
+    ) -> None:
         data = _as_dict(jwk)
         if not data.get("kty"):
             raise InvalidKeyError(f"kty is not found: {data!r}")
@@ -50,7 +52,7 @@ class PyJWK:
                 if self._key is None:
                     try:
                         self._key = _oxyjwt.DecodingKey.from_jwk(self._jwk)
-                    except Exception as e:  # noqa: BLE001
+                    except Exception as e:
                         msg = str(e) or type(e).__name__
                         raise PyJWKError(f"Unable to build key from JWK: {msg}") from e
         return self._key
@@ -83,9 +85,7 @@ class PyJWKSet:
             raise PyJWKSetError("The JWK Set did not contain any keys")
         if not isinstance(keys, list):
             raise PyJWKSetError("Invalid JWK Set value")
-        self._raw_keys: list[dict[str, Any]] = [
-            k for k in keys if isinstance(k, dict)
-        ]
+        self._raw_keys: list[dict[str, Any]] = [k for k in keys if isinstance(k, dict)]
         if not self._raw_keys:
             raise PyJWKSetError("The JWK Set did not contain any keys")
         self._by_kid_raw: dict[str, dict[str, Any]] = {}

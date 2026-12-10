@@ -4,9 +4,8 @@ import base64
 import json
 import warnings
 
-import pytest
-
 import oxyjwt
+import pytest
 from oxyjwt.jwk import PyJWK, PyJWKSet
 from oxyjwt.jwk_exc import PyJWKError, PyJWKSetError
 
@@ -95,9 +94,11 @@ def test_pyjwkset_only_encryption_keys_raises() -> None:
     k = base64.urlsafe_b64encode(secret).decode("ascii").rstrip("=")
     enc_jwk = {"kty": "oct", "k": k, "kid": "enc-k", "use": "enc"}
     s = PyJWKSet.from_dict({"keys": [enc_jwk]})
-    with pytest.warns(oxyjwt.PyJWKSetSkipWarning):
-        with pytest.raises(PyJWKSetError, match="usable keys"):
-            _ = s.keys
+    with (
+        pytest.warns(oxyjwt.PyJWKSetSkipWarning),
+        pytest.raises(PyJWKSetError, match="usable keys"),
+    ):
+        _ = s.keys
 
 
 def test_pyjwkset_getitem_uses_kid_index() -> None:
@@ -111,7 +112,7 @@ def test_pyjwkset_getitem_uses_kid_index() -> None:
             ]
         }
     )
-    assert s["b"] is s._by_kid["b"]  # noqa: SLF001
+    assert s["b"] is s._by_kid["b"]
 
 
 def test_pyjwk_lazy_decoding_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -210,7 +211,7 @@ def test_pyjwk_and_pyjwkset_concurrent_materialization() -> None:
                 jwk = s[f"k{i}"]
                 assert jwk.key is not None
             assert len(s.keys) == 10
-        except BaseException as e:  # noqa: BLE001
+        except BaseException as e:
             errors.append(e)
 
     threads = [threading.Thread(target=worker) for _ in range(16)]
@@ -278,6 +279,3 @@ def test_decoding_key_from_jwk_error_parity() -> None:
     # Non-serializable dict key
     with pytest.raises(InvalidKeyError, match="invalid JWK value:"):
         oxyjwt.DecodingKey.from_jwk({1: "bad-key-type"})  # type: ignore[dict-item]
-
-
-

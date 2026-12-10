@@ -4,6 +4,7 @@ High-signal security behaviors in one module so default CI exercises them withou
 extra env flags. Deeper coverage also lives in `tests/test_validation.py`,
 `tests/test_errors.py`, and `tests/test_detached_jws.py`.
 """
+
 from __future__ import annotations
 
 import base64
@@ -13,9 +14,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
 
-import pytest
-
 import oxyjwt
+import pytest
 from oxyjwt.exceptions import DecodeError
 from oxyjwt.jwk_exc import PyJWKClientError
 from oxyjwt.jwks_client import PyJWKClient
@@ -33,14 +33,14 @@ class _JWKHandler(BaseHTTPRequestHandler):
     jwks_json: ClassVar[bytes] = b"{}"
     request_count: ClassVar[int] = 0
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         type(self).request_count += 1
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(self.jwks_json)
 
-    def log_message(self, *args: object) -> None:  # noqa: D102
+    def log_message(self, *args: object) -> None:
         return
 
 
@@ -49,32 +49,28 @@ class _RotatingJWKHandler(BaseHTTPRequestHandler):
     jwks_second: ClassVar[bytes] = b"{}"
     request_count: ClassVar[int] = 0
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         type(self).request_count += 1
-        body = (
-            self.jwks_first
-            if type(self).request_count == 1
-            else self.jwks_second
-        )
+        body = self.jwks_first if type(self).request_count == 1 else self.jwks_second
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, *args: object) -> None:  # noqa: D102
+    def log_message(self, *args: object) -> None:
         return
 
 
 class _LargeJWKHandler(BaseHTTPRequestHandler):
     body: ClassVar[bytes] = b"x" * 4096
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(self.body)
 
-    def log_message(self, *args: object) -> None:  # noqa: D102
+    def log_message(self, *args: object) -> None:
         return
 
 
@@ -159,9 +155,7 @@ def test_security_unverified_decode_warns_and_ignores_subject_by_default() -> No
             subject="victim",
         )
     assert out["sub"] == "attacker"
-    assert any(
-        "subject argument is ignored" in str(w.message) for w in records.list
-    )
+    assert any("subject argument is ignored" in str(w.message) for w in records.list)
 
 
 # --- Multi-issuer (issue #3) ---
@@ -212,9 +206,7 @@ def test_security_oversized_compact_jwt_rejected_before_parse() -> None:
 
 def test_security_oversized_detached_payload_rejected() -> None:
     """RFC 7797 external payload must respect the same size cap as compact JWT (issue #59)."""
-    header = _b64u(
-        json.dumps({"alg": "HS256", "b64": False, "crit": ["b64"]}).encode()
-    )
+    header = _b64u(json.dumps({"alg": "HS256", "b64": False, "crit": ["b64"]}).encode())
     token = f"{header}..{_b64u(b'sig')}"
     huge = b"x" * (_MAX_COMPACT_JWT_BYTES + 1)
     with pytest.raises(DecodeError, match="Detached payload exceeds maximum size"):
@@ -314,6 +306,7 @@ def test_security_rejects_unrecognized_crit_header() -> None:
 def test_security_rejects_malformed_crit_headers() -> None:
     import hashlib
     import hmac
+
     import jwt
 
     secret = "benchmark-secret-with-at-least-32-bytes-len"
@@ -341,10 +334,7 @@ def test_security_rejects_malformed_crit_headers() -> None:
             separators=(",", ":"),
         ).encode()
     )
-    sig = _b64u(
-        hmac.new(secret.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest()
-    )
+    sig = _b64u(hmac.new(secret.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest())
     token_non_string = f"{h}.{p}.{sig}"
     with pytest.raises(oxyjwt.InvalidTokenError, match="must be strings"):
         oxyjwt.decode(token_non_string, secret, algorithms=["HS256"])
-

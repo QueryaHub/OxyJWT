@@ -1,11 +1,7 @@
-from __future__ import annotations
-
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from datetime import timedelta
 from json import JSONEncoder
 from typing import Any
-
-from oxyjwt._oxyjwt import DecodingKey, EncodingKey
 
 class PyJWT:
     def __init__(self, options: dict[str, Any] | None = None) -> None: ...
@@ -100,4 +96,3 @@ def decode_complete(
     typ: str | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]: ...
-

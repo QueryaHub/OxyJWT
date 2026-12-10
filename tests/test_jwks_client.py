@@ -7,9 +7,9 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
 
-import pytest
-
 import oxyjwt
+import pytest
+from oxyjwt.jwk import PyJWK
 from oxyjwt.jwk_exc import PyJWKClientError
 from oxyjwt.jwks_client import PyJWKClient
 
@@ -24,14 +24,14 @@ class _JWKHandler(BaseHTTPRequestHandler):
     jwks_json: ClassVar[bytes] = b"{}"
     request_count: ClassVar[int] = 0
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         type(self).request_count += 1
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(self.jwks_json)
 
-    def log_message(self, *args: object) -> None:  # noqa: D102
+    def log_message(self, *args: object) -> None:
         return
 
 
@@ -103,7 +103,7 @@ def test_jwks_client_lru_limits_keys_without_extra_http() -> None:
     c.get_signing_key_from_jwt(tok_a)
 
     assert _JWKHandler.request_count == 1
-    assert len(c._kid_lru) == 1  # noqa: SLF001
+    assert len(c._kid_lru) == 1
 
 
 class _RotatingJWKHandler(BaseHTTPRequestHandler):
@@ -111,19 +111,15 @@ class _RotatingJWKHandler(BaseHTTPRequestHandler):
     jwks_second: ClassVar[bytes] = b"{}"
     request_count: ClassVar[int] = 0
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         type(self).request_count += 1
-        body = (
-            self.jwks_first
-            if type(self).request_count == 1
-            else self.jwks_second
-        )
+        body = self.jwks_first if type(self).request_count == 1 else self.jwks_second
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, *args: object) -> None:  # noqa: D102
+    def log_message(self, *args: object) -> None:
         return
 
 
@@ -258,13 +254,13 @@ def test_jwks_client_explicit_refresh_loads_rotated_keys() -> None:
 class _LargeJWKHandler(BaseHTTPRequestHandler):
     body: ClassVar[bytes] = b"x" * 4096
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(self.body)
 
-    def log_message(self, *args: object) -> None:  # noqa: D102
+    def log_message(self, *args: object) -> None:
         return
 
 
@@ -388,14 +384,14 @@ class _HeaderEchoHandler(BaseHTTPRequestHandler):
     jwks_json: ClassVar[bytes] = b"{}"
     request_count: ClassVar[int] = 0
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         type(self).request_count += 1
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(self.jwks_json)
 
-    def log_message(self, *args: object) -> None:  # noqa: D102
+    def log_message(self, *args: object) -> None:
         return
 
 
@@ -479,7 +475,7 @@ def test_jwks_client_uses_provided_ssl_context(
 
 
 def test_jwks_client_rejects_invalid_ssl_context_type() -> None:
-    with pytest.raises(TypeError, match="ssl.SSLContext"):
+    with pytest.raises(TypeError, match=r"ssl\.SSLContext"):
         PyJWKClient("https://example.invalid/jwks", ssl_context=object())  # type: ignore[arg-type]
 
 
@@ -493,7 +489,7 @@ def test_jwks_client_cache_keys_false_keeps_no_kid_lru() -> None:
     c = PyJWKClient(uri, cache_jwk_set=True, cache_keys=False, timeout=5.0)
     c.get_signing_key("alpha")
     c.get_signing_key("alpha")
-    assert len(c._kid_lru) == 0  # noqa: SLF001
+    assert len(c._kid_lru) == 0
     assert _JWKHandler.request_count == 1
 
 
@@ -514,7 +510,7 @@ def test_jwks_client_cache_keys_true_uses_kid_lru() -> None:
     )
     c.get_signing_key("a")
     c.get_signing_key("b")
-    assert len(c._kid_lru) == 2  # noqa: SLF001
+    assert len(c._kid_lru) == 2
     again = c.get_signing_key("a")
     assert again.key_id == "a"
     assert _JWKHandler.request_count == 1
@@ -617,7 +613,7 @@ def test_jwks_client_concurrent_get_signing_key() -> None:
         try:
             jwk = c.get_signing_key("alpha")
             assert jwk.key_id == "alpha"
-        except BaseException as e:  # noqa: BLE001
+        except BaseException as e:
             errors.append(e)
 
     threads = [threading.Thread(target=worker) for _ in range(12)]
@@ -674,7 +670,7 @@ def test_jwks_client_single_flight_coalescing() -> None:
             key = c.get_signing_key("new-key")
             with lock:
                 results.append(key)
-        except BaseException as e:  # noqa: BLE001
+        except BaseException as e:
             with lock:
                 errors.append(e)
 
@@ -689,6 +685,3 @@ def test_jwks_client_single_flight_coalescing() -> None:
     assert all(r.key_id == "new-key" for r in results)
     # Exactly 1 additional network request was made across all 16 concurrent threads due to single-flight coalescing
     assert _RotatingJWKHandler.request_count == initial_count + 1
-
-
-

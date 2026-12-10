@@ -20,8 +20,8 @@ class PyJWKClientConnectionError(PyJWKClientError):
 
 
 __all__ = [
+    "PyJWKClientConnectionError",
+    "PyJWKClientError",
     "PyJWKError",
     "PyJWKSetError",
-    "PyJWKClientError",
-    "PyJWKClientConnectionError",
 ]

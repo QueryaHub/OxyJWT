@@ -1,14 +1,15 @@
 """PyJWT-compatible JWT API (encode / decode / decode_complete)."""
+
 from __future__ import annotations
 
 import math
 import time
 import warnings
 from calendar import timegm
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
 from json import JSONEncoder
-from typing import Any, Callable, cast
+from typing import Any, cast
 
 import orjson
 
@@ -235,7 +236,7 @@ class PyJWT:
                     header_peek = _as_plain_dict(_oxyjwt.get_unverified_header(token))
                     if header_peek.get("b64") is False:
                         raise DecodeError(
-                            'It is required that you pass in a value for the '
+                            "It is required that you pass in a value for the "
                             '"detached_payload" argument to decode a message '
                             "having the b64 header set to false."
                         )
@@ -308,7 +309,7 @@ class PyJWT:
                     header_peek = _as_plain_dict(_oxyjwt.get_unverified_header(token))
                     if header_peek.get("b64") is False:
                         raise DecodeError(
-                            'It is required that you pass in a value for the '
+                            "It is required that you pass in a value for the "
                             '"detached_payload" argument to decode a message '
                             "having the b64 header set to false."
                         )
@@ -410,11 +411,7 @@ class PyJWT:
             header = _as_plain_dict(header_obj)
             if detached_payload is not None:
                 pld_bytes = bytes(detached_payload)
-            pl_out = _as_plain_dict(
-                orjson.loads(pld_bytes)
-                if pld_bytes
-                else {}
-            )
+            pl_out = _as_plain_dict(orjson.loads(pld_bytes) if pld_bytes else {})
             self._validate_headers(header, merged)
             self._validate_claims(
                 pl_out,
@@ -574,22 +571,15 @@ class PyJWT:
             if "exp" in payload and options.get("verify_exp", True):
                 self._validate_exp_fields(payload, now, leeway)
         strict_aud = bool(options.get("strict_aud", False))
-        if options.get("verify_aud", True):
-            if strict_aud or not rust_standard_claims:
-                self._validate_aud_field(
-                    payload,
-                    audience,
-                    strict=strict_aud,
-                )
+        if options.get("verify_aud", True) and (strict_aud or not rust_standard_claims):
+            self._validate_aud_field(payload, audience, strict=strict_aud)
         if options.get("verify_iss", True) and not rust_standard_claims:
             self._validate_iss_field(payload, issuer)
         if options.get("verify_sub", True) and not rust_standard_claims:
             self._validate_sub_field(payload, subject)
 
     @staticmethod
-    def _validate_required(
-        payload: dict[str, Any], options: dict[str, Any]
-    ) -> None:
+    def _validate_required(payload: dict[str, Any], options: dict[str, Any]) -> None:
         for claim in options.get("require", []) or []:
             if payload.get(claim) is None:
                 raise missing_required_claim(claim)
@@ -625,16 +615,12 @@ class PyJWT:
         try:
             exp = int(payload["exp"])
         except (ValueError, TypeError) as e:
-            raise DecodeError(
-                "Expiration Time claim (exp) must be an integer."
-            ) from e
+            raise DecodeError("Expiration Time claim (exp) must be an integer.") from e
         if exp <= (now - leeway):
             raise ExpiredSignatureError("Signature has expired")
 
     @staticmethod
-    def _validate_sub_field(
-        payload: dict[str, Any], subject: str | None
-    ) -> None:
+    def _validate_sub_field(payload: dict[str, Any], subject: str | None) -> None:
         if "sub" not in payload:
             return
         if not isinstance(payload["sub"], str):
@@ -672,9 +658,7 @@ class PyJWT:
             if not isinstance(audience, str):
                 raise InvalidAudienceError("Invalid audience (strict)")
             if not isinstance(audience_claims, str):
-                raise InvalidAudienceError(
-                    "Invalid claim format in token (strict)"
-                )
+                raise InvalidAudienceError("Invalid claim format in token (strict)")
             if audience != audience_claims:
                 raise InvalidAudienceError("Audience doesn't match (strict)")
             return
@@ -689,9 +673,7 @@ class PyJWT:
             raise InvalidAudienceError("Audience doesn't match")
 
     @staticmethod
-    def _validate_headers(
-        header: dict[str, Any], options: dict[str, Any]
-    ) -> None:
+    def _validate_headers(header: dict[str, Any], options: dict[str, Any]) -> None:
         if "crit" in header:
             crit = header["crit"]
             if not isinstance(crit, list) or len(crit) == 0:
@@ -710,7 +692,10 @@ class PyJWT:
             expected_typ = options.get("typ")
             actual_typ = header.get("typ")
             if expected_typ is not None:
-                if actual_typ is None or str(actual_typ).lower() != str(expected_typ).lower():
+                if (
+                    actual_typ is None
+                    or str(actual_typ).lower() != str(expected_typ).lower()
+                ):
                     raise InvalidTokenError(
                         f"Invalid token type: expected {expected_typ!r}, got {actual_typ!r}"
                     )

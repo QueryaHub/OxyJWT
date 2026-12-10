@@ -6,6 +6,7 @@ not built at all, and Python only runs the checks that are left. Because
 ``options={}`` merges to exactly the default options, the general path is a
 behavioural oracle for that shortcut, and most tests here assert the two agree.
 """
+
 from __future__ import annotations
 
 import datetime
@@ -13,9 +14,8 @@ import itertools
 import time
 from typing import Any
 
-import pytest
-
 import oxyjwt
+import pytest
 from oxyjwt.api_jwt import PyJWT
 
 SECRET = "fast-path-secret-with-more-than-enough-length-for-hs256"
@@ -26,7 +26,7 @@ def _outcome(fn: Any) -> Any:
     """Result or (exception type, message), so both can be compared."""
     try:
         return ("ok", fn())
-    except Exception as e:  # noqa: BLE001 - the failure mode is what we compare
+    except Exception as e:
         return ("err", type(e), str(e))
 
 
@@ -34,7 +34,9 @@ def _fast_and_general(payload: dict[str, Any]) -> tuple[Any, Any, Any, Any]:
     token = oxyjwt.encode(payload, SECRET, "HS256")
     return (
         _outcome(lambda: oxyjwt.decode(token, SECRET, algorithms=["HS256"])),
-        _outcome(lambda: oxyjwt.decode(token, SECRET, algorithms=["HS256"], options={})),
+        _outcome(
+            lambda: oxyjwt.decode(token, SECRET, algorithms=["HS256"], options={})
+        ),
         _outcome(lambda: oxyjwt.decode_complete(token, SECRET, algorithms=["HS256"])),
         _outcome(
             lambda: oxyjwt.decode_complete(
@@ -45,13 +47,26 @@ def _fast_and_general(payload: dict[str, Any]) -> tuple[Any, Any, Any, Any]:
 
 
 CLAIM_VALUES: list[Any] = [
-    None, 0, 1, "text", "", [], ["a"], {}, True, 1.5, NOW + 3600, NOW - 3600,
+    None,
+    0,
+    1,
+    "text",
+    "",
+    [],
+    ["a"],
+    {},
+    True,
+    1.5,
+    NOW + 3600,
+    NOW - 3600,
 ]
 
 
 @pytest.mark.parametrize("claim", ["exp", "iat", "nbf", "aud", "sub", "iss"])
 @pytest.mark.parametrize("value", CLAIM_VALUES)
-def test_fast_path_matches_general_path_for_single_claim(claim: str, value: Any) -> None:
+def test_fast_path_matches_general_path_for_single_claim(
+    claim: str, value: Any
+) -> None:
     fast, general, fast_complete, general_complete = _fast_and_general({claim: value})
     assert fast == general
     assert fast_complete == general_complete
@@ -61,7 +76,9 @@ def test_fast_path_matches_general_path_for_single_claim(claim: str, value: Any)
     ("first", "second"),
     list(itertools.combinations(["exp", "nbf", "aud", "sub"], 2)),
 )
-def test_fast_path_matches_general_path_for_claim_pairs(first: str, second: str) -> None:
+def test_fast_path_matches_general_path_for_claim_pairs(
+    first: str, second: str
+) -> None:
     for a, b in itertools.product([None, 1, "x", NOW + 60], repeat=2):
         fast, general, fast_complete, general_complete = _fast_and_general(
             {first: a, second: b}
@@ -123,9 +140,13 @@ def test_detached_payload_token_still_rejected_without_payload() -> None:
     import base64
     import json as json_mod
 
-    header = base64.urlsafe_b64encode(
-        json_mod.dumps({"alg": "HS256", "b64": False, "crit": ["b64"]}).encode()
-    ).decode().rstrip("=")
+    header = (
+        base64.urlsafe_b64encode(
+            json_mod.dumps({"alg": "HS256", "b64": False, "crit": ["b64"]}).encode()
+        )
+        .decode()
+        .rstrip("=")
+    )
     token = f"{header}..c2ln"
     with pytest.raises(oxyjwt.DecodeError):
         oxyjwt.decode(token, SECRET, algorithms=["HS256"])
@@ -141,9 +162,12 @@ def test_zero_leeway_uses_fast_path_and_matches(leeway: float) -> None:
 
 def test_timedelta_leeway_still_honoured() -> None:
     token = oxyjwt.encode({"sub": "u", "exp": NOW - 5}, SECRET, "HS256")
-    assert oxyjwt.decode(
-        token, SECRET, algorithms=["HS256"], leeway=datetime.timedelta(seconds=60)
-    )["sub"] == "u"
+    assert (
+        oxyjwt.decode(
+            token, SECRET, algorithms=["HS256"], leeway=datetime.timedelta(seconds=60)
+        )["sub"]
+        == "u"
+    )
 
 
 def test_float_exp_boundary_still_checked_in_python() -> None:
@@ -308,9 +332,7 @@ class TestFastPathAudienceIssuerSubject:
     ) -> None:
         token = oxyjwt.encode(payload, SECRET, "HS256")
         fast = _outcome(
-            lambda: oxyjwt.decode(
-                token, SECRET, algorithms=["HS256"], issuer=issuer
-            )
+            lambda: oxyjwt.decode(token, SECRET, algorithms=["HS256"], issuer=issuer)
         )
         general = _outcome(
             lambda: oxyjwt.decode(
@@ -346,9 +368,7 @@ class TestFastPathAudienceIssuerSubject:
     ) -> None:
         token = oxyjwt.encode(payload, SECRET, "HS256")
         fast = _outcome(
-            lambda: oxyjwt.decode(
-                token, SECRET, algorithms=["HS256"], subject=subject
-            )
+            lambda: oxyjwt.decode(token, SECRET, algorithms=["HS256"], subject=subject)
         )
         general = _outcome(
             lambda: oxyjwt.decode(
@@ -420,4 +440,3 @@ class TestFastPathAudienceIssuerSubject:
             subject="my-sub",
         )
         assert fast_c == general_c
-

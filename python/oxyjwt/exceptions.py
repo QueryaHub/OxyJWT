@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+from oxyjwt.jwk_exc import (
+    PyJWKClientConnectionError,
+    PyJWKClientError,
+    PyJWKError,
+    PyJWKSetError,
+)
+
 from ._oxyjwt import (
     DecodeError,
     EncodeError,
@@ -36,12 +43,6 @@ def missing_required_claim(claim: str) -> MissingRequiredClaimError:
     exc.claim = claim
     return exc
 
-from oxyjwt.jwk_exc import (
-    PyJWKClientConnectionError,
-    PyJWKClientError,
-    PyJWKError,
-    PyJWKSetError,
-)
 
 __all__ = [
     "DecodeError",
@@ -58,9 +59,9 @@ __all__ = [
     "InvalidTokenError",
     "MissingRequiredClaimError",
     "OxyJWTError",
-    "PyJWTError",
+    "PyJWKClientConnectionError",
+    "PyJWKClientError",
     "PyJWKError",
     "PyJWKSetError",
-    "PyJWKClientError",
-    "PyJWKClientConnectionError",
+    "PyJWTError",
 ]

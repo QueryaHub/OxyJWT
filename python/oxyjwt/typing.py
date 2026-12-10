@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, TypeAlias
+from collections.abc import Mapping
+from typing import Any, TypeAlias
 
 Claims: TypeAlias = Mapping[str, Any]
 Headers: TypeAlias = Mapping[str, Any]
