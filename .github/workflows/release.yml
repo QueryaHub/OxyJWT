@@ -21,8 +21,20 @@ jobs:
   ci-gate:
     uses: ./.github/workflows/ci.yml
 
+  version-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify version consistency and tag match
+        run: |
+          if [ "${GITHUB_REF#refs/tags/}" != "$GITHUB_REF" ]; then
+            python scripts/check_versions.py --tag "$GITHUB_REF_NAME"
+          else
+            python scripts/check_versions.py
+          fi
+
   linux:
-    needs: [ci-gate]
+    needs: [ci-gate, version-check]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -52,7 +64,7 @@ jobs:
           path: dist
 
   macos:
-    needs: [ci-gate]
+    needs: [ci-gate, version-check]
     runs-on: macos-latest
     strategy:
       matrix:
@@ -74,7 +86,7 @@ jobs:
           path: dist
 
   windows:
-    needs: [ci-gate]
+    needs: [ci-gate, version-check]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

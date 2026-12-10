@@ -4,10 +4,13 @@ This checklist is for maintainers publishing **0.8.x** (and later) to PyPI via t
 
 ## Before tagging
 
-1. **Version alignment** — these must match:
-   - `pyproject.toml` → `[project].version`
-   - `rust/Cargo.toml` → `[package].version`
+1. **Version alignment** — enforced by `scripts/check_versions.py` (CI
+   typing job + the release workflow's `version-check` job, which also
+   verifies the tag matches). The version lives in:
+   - `rust/Cargo.toml` → `[package].version` (source of truth; `pyproject.toml`
+     declares `dynamic = ["version"]` and maturin fills it from Cargo)
    - `python/oxyjwt/__init__.py` → `__version__`
+   - `CHANGELOG.md` must have a section for the release
 2. **Changelog** — update [`CHANGELOG.md`](CHANGELOG.md) and [`docs-site/docs/changelog.md`](docs-site/docs/changelog.md) (section for the release; add release date when publishing).
 3. **Tests** (from repo root):
 
