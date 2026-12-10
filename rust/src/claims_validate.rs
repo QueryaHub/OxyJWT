@@ -1,6 +1,5 @@
 use std::collections::HashSet;
 
-use jsonwebtoken::errors::{new_error, ErrorKind};
 use jsonwebtoken::get_current_timestamp;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyString};
@@ -123,9 +122,7 @@ pub fn validate_claims_dict(
                 _ => false,
             };
             if !is_present {
-                return Err(errors::from_jwt_decode_error(new_error(
-                    ErrorKind::MissingRequiredClaim(required.to_owned()),
-                )));
+                return Err(errors::missing_required_claim(required));
             }
         }
     }
@@ -246,15 +243,9 @@ pub fn validate_claims_dict(
                     return Err(errors::InvalidAudienceError::new_err("Invalid audience"));
                 }
             }
-            (None, Some(_)) => {
-                return Err(errors::from_jwt_decode_error(new_error(
-                    ErrorKind::MissingRequiredClaim("aud".to_string()),
-                )));
-            }
+            (None, Some(_)) => return Err(errors::missing_required_claim("aud")),
             (Some(val), Some(_)) if !val.is_truthy().unwrap_or(true) => {
-                return Err(errors::from_jwt_decode_error(new_error(
-                    ErrorKind::MissingRequiredClaim("aud".to_string()),
-                )));
+                return Err(errors::missing_required_claim("aud"));
             }
             (Some(val), Some(expected)) => {
                 if !audience_matches_py(&val, expected) {

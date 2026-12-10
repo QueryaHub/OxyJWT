@@ -22,6 +22,20 @@ from ._oxyjwt import (
 # PyJWT names this class PyJWTError; we keep the Rust type as OxyJWTError.
 PyJWTError = OxyJWTError
 
+
+def missing_required_claim(claim: str) -> MissingRequiredClaimError:
+    """Build a PyJWT-shaped `MissingRequiredClaimError`.
+
+    PyJWT's exception carries a `.claim` attribute and formats its message
+    as `Token is missing the "aud" claim`; the Rust `create_exception!`
+    class is single-message, so construct it here and attach the claim.
+    Rust-side raise sites build the same shape via
+    `errors::missing_required_claim`.
+    """
+    exc = MissingRequiredClaimError(f'Token is missing the "{claim}" claim')
+    exc.claim = claim
+    return exc
+
 from oxyjwt.jwk_exc import (
     PyJWKClientConnectionError,
     PyJWKClientError,

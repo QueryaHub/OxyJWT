@@ -94,6 +94,21 @@ pub fn encode_error(message: impl Into<String>) -> PyErr {
     EncodeError::new_err(message.into())
 }
 
+/// PyJWT-shaped `MissingRequiredClaimError`: message
+/// `Token is missing the "aud" claim` plus a `.claim` attribute carrying
+/// the claim name. The attribute is set on the exception instance so
+/// `except MissingRequiredClaimError as e: e.claim` works like PyJWT's.
+pub fn missing_required_claim(claim: &str) -> PyErr {
+    Python::attach(|py| {
+        let err = MissingRequiredClaimError::new_err(format!(
+            "Token is missing the \"{claim}\" claim"
+        ));
+        let value = err.value(py);
+        let _ = value.as_any().setattr("claim", claim);
+        err
+    })
+}
+
 pub fn decode_error(message: impl Into<String>) -> PyErr {
     DecodeError::new_err(message.into())
 }
@@ -122,7 +137,7 @@ pub fn from_jwt_decode_error(err: Error) -> PyErr {
         ErrorKind::InvalidAudience => InvalidAudienceError::new_err("Invalid audience"),
         ErrorKind::InvalidIssuer => InvalidIssuerError::new_err("Invalid issuer"),
         ErrorKind::InvalidSubject => InvalidSubjectError::new_err("Subject doesn't match"),
-        ErrorKind::MissingRequiredClaim(_) => MissingRequiredClaimError::new_err(message),
+        ErrorKind::MissingRequiredClaim(claim) => missing_required_claim(claim.as_str()),
         ErrorKind::InvalidAlgorithm
         | ErrorKind::InvalidAlgorithmName
         | ErrorKind::MissingAlgorithm => InvalidAlgorithmError::new_err(message),
