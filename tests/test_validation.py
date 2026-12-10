@@ -343,6 +343,25 @@ def test_fractional_leeway_still_rejects_clearly_expired_token() -> None:
         )
 
 
+def test_fractional_leeway_allows_slightly_future_iat(monkeypatch) -> None:
+    # Rust's leeway_as_u64 rounds 0.4 -> 0, so while Rust owned the iat
+    # check a token issued 0.25s "in the future" was rejected even though
+    # Python's float-leeway check (and PyJWT) accepts it.
+    base = 1_800_000_000
+    monkeypatch.setattr(time, "time", lambda: base + 0.75)
+    token = oxyjwt.encode({"iat": base + 1, "exp": base + 3600}, "secret")
+    out = oxyjwt.decode(token, "secret", algorithms=["HS256"], leeway=0.4)
+    assert out["iat"] == base + 1
+
+
+def test_fractional_leeway_still_rejects_far_future_iat(monkeypatch) -> None:
+    base = 1_800_000_000
+    monkeypatch.setattr(time, "time", lambda: base + 0.75)
+    token = oxyjwt.encode({"iat": base + 2, "exp": base + 3600}, "secret")
+    with pytest.raises(oxyjwt.ImmatureSignatureError):
+        oxyjwt.decode(token, "secret", algorithms=["HS256"], leeway=0.4)
+
+
 def test_missing_iat_does_not_fail_when_verify_iat_enabled() -> None:
     token = oxyjwt.encode(
         {"exp": int(time.time()) + 3600},

@@ -440,8 +440,16 @@ class PyJWT:
             rust_options: dict[str, Any] = merged
         else:
             # Fractional leeway cannot be expressed in jsonwebtoken's
-            # whole-second validation, so Python takes over exp/nbf.
-            rust_options = {**merged, "verify_exp": False, "verify_nbf": False}
+            # whole-second validation, so Python takes over exp/nbf/iat.
+            # Rust's leeway_as_u64 rounds 0.4 -> 0, so leaving verify_iat on
+            # would reject slightly-future iat tokens that Python's float
+            # leeway check (and PyJWT) accept.
+            rust_options = {
+                **merged,
+                "verify_exp": False,
+                "verify_nbf": False,
+                "verify_iat": False,
+            }
         dec, header_obj, sigb = _oxyjwt.decode_verified_complete(
             token,
             key,
