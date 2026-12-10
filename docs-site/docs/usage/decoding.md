@@ -83,9 +83,14 @@ claims = oxyjwt.decode(
     token,
     key,
     algorithms=["HS256"],
-    require=["exp", "sub"],
+    options={"require": ["exp", "sub"]},
 )
 ```
+
+!!! note
+    PyJWT 2.x also accepted a bare `require=` keyword argument. OxyJWT — like
+    PyJWT 2.13 — emits `RemovedInPyJWT3Warning` for it and ignores the value,
+    so pass `require` through `options`.
 
 Presence is not the same as business validation. For example, requiring `sub` only means the claim exists; your app still decides which subjects are allowed.
 

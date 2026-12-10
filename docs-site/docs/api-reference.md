@@ -57,6 +57,7 @@ def decode(
     subject: str | None = None,
     issuer: str | Iterable[str] | None = None,
     leeway: float | timedelta = 0,
+    typ: str | None = None,
 ) -> dict[str, Any]: ...
 ```
 
@@ -73,6 +74,7 @@ Parameters:
 - `subject`: expected `sub` value (passed to the native decoder when signature verification is on).
 - `issuer`: expected `iss` value, or an iterable of allowed issuers (token `iss` must match one).
 - `leeway`: clock tolerance in seconds or as a `timedelta`.
+- `typ`: expected `typ` protected-header value. When provided, the `typ` check is enabled and the token's header must carry a matching `typ` (RFC 7515 §4.1.6, compared case-insensitively); a missing or mismatching `typ` raises `InvalidTokenError`.
 - `options`: validation switches (see below). Values from a `PyJWT(..., options=...)` instance are merged with per-call `options`.
 - `detached_payload`: required when the protected header sets `b64` to `false` (RFC 7797 detached content). Pass the raw payload bytes used when the JWS was signed.
 
@@ -102,6 +104,24 @@ Raises:
 ## `decode_complete`
 
 Same parameters as `decode`, but returns a dict with `payload`, `header`, and `signature` (bytes), matching common PyJWT usage.
+
+## `PyJWT`
+
+```python
+class PyJWT:
+    def __init__(self, options: dict[str, Any] | None = None) -> None: ...
+    def encode(self, payload, key, algorithm="HS256", headers=None,
+               json_encoder=None, sort_headers=True) -> str: ...
+    def encode_json(self, payload_json, key, algorithm="HS256",
+                   headers=None) -> str: ...
+    def decode(self, jwt, key="", algorithms=None, options=None, ...) -> Any: ...
+    def decode_complete(self, jwt, key="", algorithms=None, options=None, ...) -> dict[str, Any]: ...
+```
+
+Class-shaped mirror of the module-level API. Instance-level `options` are merged **over** the library defaults at construction, and per-call `options` are merged **over** the instance options — later, more specific wins (PyJWT semantics). `encode` / `encode_json` / `decode` / `decode_complete` take the same parameters as the module-level functions documented above.
+
+!!! note
+    Instance options that switch a check off (e.g. `{"verify_exp": False}`) disable the native fast decode path for that instance; the general Python/Rust path runs instead.
 
 ## `get_unverified_header`
 
@@ -268,6 +288,7 @@ class PyJWKClient:
         headers: Mapping[str, Any] | None = None,
         ssl_context: ssl.SSLContext | None = None,
         lifespan: float = 300.0,
+        refresh_cooldown: float = 0.0,
     ) -> None: ...
 ```
 
@@ -283,6 +304,7 @@ class PyJWKClient:
 | `require_https` | When `True`, reject non-HTTPS `uri` values. |
 | `headers` | Extra request headers merged with `User-Agent` and `Accept: application/json`. |
 | `ssl_context` | `ssl.SSLContext` for HTTPS (default `ssl.create_default_context()`). |
+| `refresh_cooldown` | Throttle refreshes: when a refresh is requested (explicit `get_jwk_set(refresh=True)` or a `get_signing_key` miss) within this many seconds of the last fetch, return the cached set instead of hitting the endpoint. Default `0.0` — disabled; protects against refresh storms during IdP key rotation. |
 
 Raises `ValueError` for invalid `uri` / `max_bytes`; `TypeError` for invalid `ssl_context`; `PyJWKClientError` when `require_https` blocks the URI or `lifespan` is invalid.
 
@@ -347,6 +369,10 @@ All OxyJWT exceptions inherit from `OxyJWTError`. The layout matches PyJWT: `Inv
 OxyJWTError
 ├── EncodeError
 ├── InvalidKeyError
+├── PyJWKError
+├── PyJWKSetError
+├── PyJWKClientError
+│   └── PyJWKClientConnectionError
 └── InvalidTokenError
     ├── DecodeError
     │   └── InvalidSignatureError
@@ -359,3 +385,16 @@ OxyJWTError
     ├── InvalidAlgorithmError
     └── MissingRequiredClaimError
 ```
+
+`MissingRequiredClaimError` carries a `.claim` attribute with the missing claim's name (PyJWT parity).
+
+### Warnings
+
+All warning classes are exported from `oxyjwt`:
+
+| Warning | Base | Fires when |
+|---------|------|-----------|
+| `InsecureDecodeWarning` | `UserWarning` | Decoding with `verify_signature=False` — claims are untrusted. |
+| `PyJWKSetSkipWarning` | `UserWarning` | A JWKS entry cannot be materialized (e.g. a `use: enc` key) and is skipped. |
+| `InsecureJWKSUriWarning` | `UserWarning` | A JWKS fetch runs over plain HTTP (RFC 8725 §3.10). |
+| `RemovedInPyJWT3Warning` | `DeprecationWarning` | PyJWT 2.x compatibility surface: unsupported extra kwargs to `decode` / `decode_complete`. |
