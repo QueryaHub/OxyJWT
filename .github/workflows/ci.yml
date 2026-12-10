@@ -55,6 +55,44 @@ jobs:
       - name: Documentation build
         run: .venv/bin/mkdocs build --strict -f docs-site/mkdocs.yml
 
+  rust-crypto:
+    name: Rust + pytest (rust_crypto backend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          # Separate cache: the target dir differs per feature set.
+          key: rust-crypto
+
+      - name: Create virtualenv
+        run: python -m venv .venv
+
+      - name: Install Python dependencies
+        run: .venv/bin/python -m pip install -U pip maturin pytest cryptography pyjwt
+
+      - name: Rust clippy (rust_crypto)
+        run: cargo clippy --manifest-path rust/Cargo.toml --all-targets --no-default-features --features rust_crypto -- -D warnings
+
+      - name: Rust tests (rust_crypto)
+        run: cargo test --manifest-path rust/Cargo.toml --no-default-features --features rust_crypto
+
+      - name: Install extension (rust_crypto)
+        run: .venv/bin/maturin develop --no-default-features --features rust_crypto
+
+      - name: Python tests (rust_crypto)
+        run: .venv/bin/python -m pytest
+
   typing:
     name: Type check (mypy)
     runs-on: ubuntu-latest

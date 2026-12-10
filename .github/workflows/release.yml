@@ -39,8 +39,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # aws-lc-sys (aws_lc_rs) often fails to cross-compile to aarch64 in manylinux; use ring
-        # (rust_crypto) for that wheel only. Other Linux/macOS/Windows jobs keep the default.
+        # aws-lc-sys (aws_lc_rs) often fails to cross-compile to aarch64 in manylinux; use
+        # jsonwebtoken's pure-Rust rust_crypto backend (ed25519-dalek/p256/p384/rsa/sha2)
+        # for that wheel only. Other Linux/macOS/Windows jobs keep the default aws_lc_rs.
+        # The rust-crypto CI job in ci.yml exercises this backend.
         include:
           - target: x86_64
             maturin_args: --release --out dist --compatibility pypi
