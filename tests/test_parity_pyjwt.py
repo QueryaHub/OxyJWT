@@ -305,6 +305,44 @@ def test_negative_and_bool_numeric_claims_parity() -> None:
     assert a[0] == b[0] == "ok" and a == b
 
 
+def test_big_numeric_claim_validation_parity() -> None:
+    # PyJWT validates with int(), accepting arbitrary-precision ints and
+    # extreme floats; the Rust cascade (u64 -> i64 -> i128 -> saturating
+    # f64) must agree on the outcome. Compare outcome classes only, not
+    # decoded values: >64-bit ints may still decode as floats (pinned by
+    # the decode-fidelity issue).
+    secret = "hmac-secret-32-bytes-long-ok!!!"
+    cases = [
+        (10**20, "ok"),
+        (-(10**20), "ExpiredSignatureError"),
+        (2**64, "ok"),
+        (1e25, "ok"),
+        (-1e25, "ExpiredSignatureError"),
+        (10**40, "ok"),
+        (-(10**40), "ExpiredSignatureError"),
+    ]
+    for exp, expected in cases:
+        token = jwt.encode(
+            {"sub": "u", "exp": exp}, secret, algorithm="HS256"
+        )
+
+        def outcome(fn) -> str:
+            try:
+                fn(token)
+                return "ok"
+            except Exception as e:
+                return type(e).__name__
+
+        assert (
+            outcome(lambda t: jwt.decode(t, secret, algorithms=["HS256"]))
+            == expected
+        ), f"pyjwt disagreeing with expectation for exp={exp!r}"
+        assert (
+            outcome(lambda t: oxyjwt.decode(t, secret, algorithms=["HS256"]))
+            == expected
+        ), f"oxyjwt disagreeing with expectation for exp={exp!r}"
+
+
 def test_fractional_leeway_exp_boundary_parity() -> None:
     secret = "hmac-secret-32-bytes-long-ok!!!"
     now = int(time.time())
