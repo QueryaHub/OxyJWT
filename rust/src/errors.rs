@@ -154,14 +154,19 @@ pub fn from_jwt_decode_error(err: Error) -> PyErr {
 }
 
 pub fn from_jwt_encode_error(err: Error) -> PyErr {
-    let kind = format!("{:?}", err.kind());
+    // Match ErrorKind variants like from_jwt_decode_error does; the old
+    // Debug-string heuristic silently re-routed classes on upstream
+    // renames (and mapped RsaFailedSigning — a valid key that failed to
+    // sign — to InvalidKeyError).
     let message = err.to_string();
-
-    if kind.contains("Key") || kind.contains("Pem") || kind.contains("Rsa") {
-        InvalidKeyError::new_err(message)
-    } else if kind.starts_with("InvalidAlgorithm") || kind.starts_with("InvalidAlgorithmName") {
-        InvalidAlgorithmError::new_err(message)
-    } else {
-        EncodeError::new_err(message)
+    match err.kind() {
+        ErrorKind::InvalidEcdsaKey
+        | ErrorKind::InvalidEddsaKey
+        | ErrorKind::InvalidKeyFormat
+        | ErrorKind::InvalidRsaKey(_) => InvalidKeyError::new_err(message),
+        ErrorKind::InvalidAlgorithm | ErrorKind::InvalidAlgorithmName => {
+            InvalidAlgorithmError::new_err(message)
+        }
+        _ => EncodeError::new_err(message),
     }
 }
