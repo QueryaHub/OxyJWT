@@ -276,7 +276,7 @@ See also the [FastAPI cookbook](cookbooks/fastapi-jwt.md) and [Security — JWKS
 | **1 — JWK Set** | `cache_jwk_set`, `lifespan` | on, 300s | Caches the parsed JWKS JSON. Refetch when TTL expires or `get_jwk_set(refresh=True)`. |
 | **2 — signing keys** | `cache_keys`, `max_cached_keys` | off, 16 | LRU of `PyJWK` objects by `kid` (no time expiry). Opt-in; matches PyJWT default. |
 
-On `get_signing_key`, if `kid` is missing from the current set, the client refetches JWKS **once** and retries (key rotation). A second miss raises `KeyError` (no further HTTP retries in that call).
+On `get_signing_key`, if `kid` is missing from the current set, the client refetches JWKS **once** and retries (key rotation). A second miss raises `PyJWKClientError` (no further HTTP retries in that call).
 
 ### Constructor
 
@@ -306,7 +306,7 @@ class PyJWKClient:
 | `lifespan` | Seconds before tier-1 cache expires; must be &gt; 0 when `cache_jwk_set=True`. |
 | `cache_keys` | Enable per-`kid` signing-key LRU (tier 2). Default `False` (PyJWT parity). |
 | `max_cached_keys` | Max LRU entries when `cache_keys=True`. |
-| `timeout` | HTTP GET timeout in seconds. |
+| `timeout` | Total HTTP fetch budget in seconds — enforced across the whole body read, so a server dribbling bytes cannot stall the client forever. |
 | `max_bytes` | Max JWKS response size (default 256 KiB). Larger bodies raise `PyJWKClientError`. |
 | `require_https` | When `True`, reject non-HTTPS `uri` values. |
 | `headers` | Extra request headers merged with `User-Agent` and `Accept: application/json`. |
@@ -331,7 +331,7 @@ Raises `PyJWKClientConnectionError` on network/timeout failures; `PyJWKClientErr
 def get_signing_key(self, kid: str) -> PyJWK: ...
 ```
 
-Returns the `PyJWK` for `kid`. Uses tier-1 cache, then tier-2 LRU if enabled. Refetches JWKS once on `KeyError` (rotation). Empty `kid` raises `PyJWKClientError`.
+Returns the `PyJWK` for `kid`. Uses tier-1 cache, then tier-2 LRU if enabled. Refetches JWKS once on a kid miss (rotation); a second miss raises `PyJWKClientError` (`Unable to find a signing key that matches: "<kid>"` — PyJWT's message shape). Empty `kid` raises `PyJWKClientError`.
 
 ### `get_signing_key_from_jwt`
 
@@ -365,7 +365,7 @@ Missing or empty `kid` → `PyJWKClientError`.
 
 - `PyJWKClientError` — invalid client configuration, JWKS shape, size limits, missing `kid`.
 - `PyJWKClientConnectionError` — HTTP/URL errors (subclass of `PyJWKClientError`).
-- `KeyError` — `kid` not found after one refresh attempt.
+- `PyJWKClientError` — `kid` not found after one refresh attempt (PyJWT's message shape).
 - `InvalidAlgorithmError` — disallowed `alg` when `algorithms` is passed to `get_signing_key_from_jwt`.
 
 ## Exceptions

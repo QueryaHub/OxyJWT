@@ -25,7 +25,14 @@ class PyJWKClient:
         refresh_cooldown: float = 0.0,
     ) -> None: ...
     def get_jwk_set(self, refresh: bool = False) -> PyJWKSet: ...
-    def get_signing_key(self, kid: str) -> PyJWK: ...
+    def get_signing_key(self, kid: str) -> PyJWK:
+        """Resolve the signing key for ``kid``.
+
+        Raises:
+            PyJWKClientError: empty ``kid``, or no key matches after one
+                JWKS refresh (``Unable to find a signing key that matches:
+                "<kid>"`` — PyJWT's message shape).
+        """
     def get_signing_key_from_jwt(
         self,
         jwt: str | bytes,

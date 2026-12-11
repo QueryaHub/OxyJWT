@@ -58,6 +58,7 @@ The `PyJWK*` family covers JWK/JWKS handling (`PyJWK`, `PyJWKSet`, `PyJWKClient`
 | `InvalidAlgorithmError` | Unsupported algorithm, `none`, empty allow-list, or mismatched key family. |
 | `MissingRequiredClaimError` | A claim listed in `require` is missing (carries `.claim` with the claim name). |
 | `InvalidKeyError` | Key material cannot be parsed or is used with the wrong API. |
+| `PyJWKClientError` | JWKS client: invalid config, malformed/oversized document, missing `kid` after one refresh, or `require_https` block. |
 | `PyJWKClientConnectionError` | JWKS fetch failed (HTTP error, timeout, DNS). |
 | `PyJWKSetError` | JWKS document malformed (not an object, no `keys`, oversized). |
 
