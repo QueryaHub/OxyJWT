@@ -6,10 +6,10 @@ This is a hand-written reference for the public Python API.
 
 ```python
 def encode(
-    payload: Mapping[str, Any],
+    payload: dict[str, Any],
     key: str | bytes | EncodingKey,
     algorithm: str = "HS256",
-    headers: Mapping[str, Any] | None = None,
+    headers: dict[str, Any] | None = None,
 ) -> str: ...
 ```
 
@@ -38,7 +38,7 @@ def encode_json(
     payload_json: str | bytes,
     key: str | bytes | EncodingKey,
     algorithm: str = "HS256",
-    headers: Mapping[str, Any] | None = None,
+    headers: dict[str, Any] | None = None,
 ) -> str: ...
 ```
 
