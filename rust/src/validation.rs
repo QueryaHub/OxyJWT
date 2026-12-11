@@ -9,6 +9,7 @@ pub struct DecodeValidation {
     pub validation: Validation,
     pub validate_iat: bool,
     pub validate_sub: bool,
+    pub validate_jti: bool,
 }
 
 impl DecodeValidation {
@@ -49,6 +50,7 @@ pub fn build_validation(
     validation.validate_nbf = opts.flag("verify_nbf", true)?;
     let validate_iat = opts.flag("verify_iat", true)?;
     let validate_sub = opts.flag("verify_sub", true)?;
+    let validate_jti = opts.flag("verify_jti", true)?;
 
     // `Validation::new` pre-seeds `exp`; keep it only if the caller asked for it.
     if !opts.flag("require_exp", false)? {
@@ -90,6 +92,7 @@ pub fn build_validation(
         validation,
         validate_iat,
         validate_sub,
+        validate_jti,
     })
 }
 

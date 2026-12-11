@@ -214,6 +214,16 @@ pub fn validate_claims_dict(
         }
     }
 
+    // PyJWT parity: an absent jti is fine; a present one must be a string
+    // (including an explicit null, which is not a string).
+    if decode_val.validate_jti {
+        if let Ok(Some(val)) = claims.get_item("jti") {
+            if !val.is_instance_of::<PyString>() {
+                return Err(errors::InvalidJTIError::new_err("JWT ID must be a string"));
+            }
+        }
+    }
+
     if let Some(expected_iss) = options.iss.as_ref() {
         match claims.get_item("iss") {
             Ok(None) => return Err(errors::InvalidIssuerError::new_err("Invalid issuer")),
