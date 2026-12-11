@@ -9,7 +9,9 @@ description = "High-performance Python JWT/JWS library backed by a Rust core (Py
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-  "orjson>=3.9",
+  # Every orjson API used here (dumps/loads/JSONDecodeError, OPT_SORT_KEYS,
+  # OPT_NON_STR_KEYS, the default= hook) exists since orjson 3.0.
+  "orjson>=3.0",
 ]
 license = "MIT"
 authors = [
