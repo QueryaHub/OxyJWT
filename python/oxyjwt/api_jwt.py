@@ -20,11 +20,17 @@ from oxyjwt.exceptions import (
     InvalidAudienceError,
     InvalidIssuedAtError,
     InvalidIssuerError,
+    InvalidJTIError,
+    InvalidKeyError,
     InvalidSubjectError,
     InvalidTokenError,
     missing_required_claim,
 )
-from oxyjwt.warnings import InsecureDecodeWarning, RemovedInPyJWT3Warning
+from oxyjwt.warnings import (
+    InsecureDecodeWarning,
+    InsecureKeyLengthWarning,
+    RemovedInPyJWT3Warning,
+)
 
 _DEFAULT_DECODE_OPTIONS: dict[str, Any] = {
     "verify_signature": True,
@@ -34,8 +40,11 @@ _DEFAULT_DECODE_OPTIONS: dict[str, Any] = {
     "verify_aud": True,
     "verify_iss": True,
     "verify_sub": True,
+    "verify_jti": True,
     "strict_aud": False,
     "require": [],
+    # PyJWT sign-side option: raise instead of warn for short HMAC keys.
+    "enforce_minimum_key_length": False,
 }
 
 _UNVERIFIED_DECODE_WARNING = (
@@ -72,6 +81,45 @@ def _leeway_is_whole_seconds(leeway: float) -> bool:
     """True when leeway is an integer number of seconds (Rust jsonwebtoken path)."""
     rounded = round(leeway)
     return math.isclose(leeway, rounded, rel_tol=0.0, abs_tol=1e-9)
+
+
+_HMAC_MIN_KEY_LENGTH: dict[str, tuple[str, int]] = {
+    "HS256": ("SHA256", 32),
+    "HS384": ("SHA384", 48),
+    "HS512": ("SHA512", 64),
+}
+
+
+def _check_hmac_key_length(key: object, algorithm: str, enforce: bool) -> None:
+    """PyJWT parity: warn (or raise) when an HMAC key is below the RFC 7518
+    §3.2 minimum recommended length (the hash digest size). Only raw
+    str/bytes keys and `EncodingKey.from_secret` keys are checked; PEM keys
+    are long by construction. Non-HMAC algorithms return early."""
+    spec = _HMAC_MIN_KEY_LENGTH.get(algorithm)
+    if spec is None:
+        return
+    min_length, hash_name = spec[1], spec[0]
+    if isinstance(key, str):
+        length = len(key.encode("utf-8"))
+    elif isinstance(key, (bytes, bytearray, memoryview)):
+        length = len(key)
+    elif isinstance(key, _oxyjwt.EncodingKey):
+        secret_len = key.hmac_secret_len
+        if secret_len is None:
+            return
+        length = secret_len
+    else:
+        return
+    if length >= min_length:
+        return
+    message = (
+        f"The HMAC key is {length} bytes long, which is below "
+        f"the minimum recommended length of {min_length} bytes for "
+        f"{hash_name}. See RFC 7518 Section 3.2."
+    )
+    if enforce:
+        raise InvalidKeyError(message)
+    warnings.warn(message, InsecureKeyLengthWarning, stacklevel=3)
 
 
 def _as_plain_dict(obj: Any) -> dict[str, Any]:
@@ -177,6 +225,13 @@ class PyJWT:
                 option=_non_str,
                 default=_json_default_from_encoder(json_encoder),
             )
+        # PyJWT checks key length in _sign — after payload serialization,
+        # before signing — so payload errors surface first.
+        _check_hmac_key_length(
+            key,
+            alg,
+            bool(self._options.get("enforce_minimum_key_length", False)),
+        )
         return _oxyjwt.encode_json(body_b, key, alg, headers)
 
     def encode_json(
@@ -187,6 +242,11 @@ class PyJWT:
         headers: dict[str, Any] | None = None,
     ) -> str:
         alg = algorithm if algorithm is not None else "HS256"
+        _check_hmac_key_length(
+            key,
+            alg,
+            bool(self._options.get("enforce_minimum_key_length", False)),
+        )
         return _oxyjwt.encode_json(payload_json, key, alg, headers)
 
     def decode(
@@ -359,6 +419,7 @@ class PyJWT:
             co.setdefault("verify_aud", False)
             co.setdefault("verify_iss", False)
             co.setdefault("verify_sub", False)
+            co.setdefault("verify_jti", False)
         if verify_signature and not algorithms:
             raise DecodeError(
                 'It is required that you pass in a value for the "algorithms" argument when calling decode().'
@@ -536,6 +597,14 @@ class PyJWT:
             self._validate_iss_field(payload, issuer)
         if options.get("verify_sub", True) and not rust_standard_claims:
             self._validate_sub_field(payload, subject)
+        if options.get("verify_jti", True) and not rust_standard_claims:
+            self._validate_jti_field(payload)
+
+    @staticmethod
+    def _validate_jti_field(payload: dict[str, Any]) -> None:
+        jti = payload.get("jti", _MISSING)
+        if jti is not _MISSING and not isinstance(jti, str):
+            raise InvalidJTIError("JWT ID must be a string")
 
     @staticmethod
     def _validate_required(

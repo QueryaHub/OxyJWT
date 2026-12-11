@@ -28,6 +28,12 @@
 - ⚡ **High-Speed Serialization**: Deep integration with [`orjson`](https://github.com/ijl/orjson) for ultrafast JSON parsing and serialization.
 - 📦 **Batteries Included**: Pre-built binary wheels available for Linux (x86_64, aarch64), macOS (Apple Silicon, Intel), and Windows.
 
+### Differences from PyJWT
+
+Small, intentional deviations; everything else behaves identically:
+
+- **`InsecureKeyLengthWarning` coverage**: the check fires for raw `str`/`bytes` keys and `EncodingKey.from_secret` secrets (exposed as `EncodingKey.hmac_secret_len`). Keys passed as `PyJWK`/`DecodingKey` skip it — the secret length is not visible at the Python layer there.
+
 ---
 
 ## 📊 Performance Benchmarks

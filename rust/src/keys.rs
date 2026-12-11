@@ -13,6 +13,9 @@ use aws_lc_rs::signature::RsaKeyPair;
 struct EncodingKeyMaterial {
     family: KeyFamily,
     key: JwtEncodingKey,
+    // Set by `from_secret` so the Python layer can emit
+    // InsecureKeyLengthWarning (PyJWT parity) without re-reading the key.
+    hmac_secret_len: Option<usize>,
     // Populated only for RSA/RSA-PSS keys when the `aws_lc_rs` crypto backend is in
     // use. `jsonwebtoken::crypto::sign` re-parses (and re-validates, which for RSA
     // is the expensive part) `key.inner()` into an `aws_lc_rs::signature::RsaKeyPair`
@@ -55,8 +58,17 @@ impl EncodingKey {
             material: EncodingKeyMaterial::new(
                 KeyFamily::Hmac,
                 JwtEncodingKey::from_secret(bytes.as_ref()),
-            ),
+            )
+            .with_hmac_secret_len(bytes.len()),
         })
+    }
+
+    /// Byte length of the HMAC secret; `None` for PEM-based (RSA/EC/Ed) keys.
+    /// The Python encode path uses it for the InsecureKeyLengthWarning check
+    /// (PyJWT parity: HMAC keys below the hash digest size warn).
+    #[getter]
+    pub fn hmac_secret_len(&self) -> Option<usize> {
+        self.material.hmac_secret_len
     }
 
     #[staticmethod]
@@ -193,9 +205,15 @@ impl EncodingKeyMaterial {
         Self {
             family,
             key,
+            hmac_secret_len: None,
             #[cfg(feature = "aws_lc_rs")]
             cached_rsa: None,
         }
+    }
+
+    fn with_hmac_secret_len(mut self, len: usize) -> Self {
+        self.hmac_secret_len = Some(len);
+        self
     }
 
     #[cfg(feature = "aws_lc_rs")]
@@ -203,6 +221,7 @@ impl EncodingKeyMaterial {
         Self {
             family: KeyFamily::Rsa,
             key,
+            hmac_secret_len: None,
             cached_rsa: Some(cached_rsa),
         }
     }

@@ -43,6 +43,7 @@ create_exception!(_oxyjwt, InvalidAudienceError, InvalidTokenError);
 create_exception!(_oxyjwt, InvalidIssuerError, InvalidTokenError);
 create_exception!(_oxyjwt, InvalidIssuedAtError, InvalidTokenError);
 create_exception!(_oxyjwt, InvalidSubjectError, InvalidTokenError);
+create_exception!(_oxyjwt, InvalidJTIError, InvalidTokenError);
 create_exception!(_oxyjwt, InvalidAlgorithmError, InvalidTokenError);
 create_exception!(_oxyjwt, MissingRequiredClaimError, InvalidTokenError);
 create_exception!(_oxyjwt, EncodeError, OxyJWTError);
@@ -76,6 +77,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         py.get_type::<InvalidIssuedAtError>(),
     )?;
     m.add("InvalidSubjectError", py.get_type::<InvalidSubjectError>())?;
+    m.add("InvalidJTIError", py.get_type::<InvalidJTIError>())?;
     m.add(
         "InvalidAlgorithmError",
         py.get_type::<InvalidAlgorithmError>(),
