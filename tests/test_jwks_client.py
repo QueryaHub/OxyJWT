@@ -562,7 +562,14 @@ def test_jwks_client_single_flight_coalescing() -> None:
     secret_new = b"secret-new-32-bytes-long-ok!!!"
     jw_old = {"kty": "oct", "k": b64u(secret_old), "kid": "old-key"}
     jw_new = {"kty": "oct", "k": b64u(secret_new), "kid": "new-key"}
-    uri = serve_rotating_jwks({"keys": [jw_old]}, {"keys": [jw_new]})
+    # The 0.3s handler delay widens the single-flight window: every thread's
+    # refresh path overlaps the leader's fetch, so the coalescing assertion
+    # below is deterministic instead of a timing race (a thread reaching
+    # refresh=True after the leader's event cleared would otherwise become a
+    # second leader and add a request).
+    uri = serve_rotating_jwks(
+        {"keys": [jw_old]}, {"keys": [jw_new]}, delay=0.3
+    )
     c = PyJWKClient(uri, cache_jwk_set=True, cache_keys=True, timeout=5.0)
 
     # Initial fetch

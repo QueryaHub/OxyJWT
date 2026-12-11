@@ -108,9 +108,14 @@ class RotatingJWKHandler(BaseHTTPRequestHandler):
     jwks_first: ClassVar[bytes] = b"{}"
     jwks_second: ClassVar[bytes] = b"{}"
     request_count: ClassVar[int] = 0
+    # Optional pre-response delay: lets a test widen the single-flight
+    # window so concurrent followers reliably coalesce onto one fetch.
+    delay: ClassVar[float] = 0.0
 
     def do_GET(self) -> None:  # noqa: N802
         type(self).request_count += 1
+        if type(self).delay:
+            time.sleep(type(self).delay)
         body = (
             type(self).jwks_first
             if type(self).request_count == 1
@@ -222,12 +227,13 @@ def serve_jwks_doc(jw: dict) -> str:
     )
 
 
-def serve_rotating_jwks(first: dict, second: dict) -> str:
+def serve_rotating_jwks(first: dict, second: dict, delay: float = 0.0) -> str:
     return serve_jwks(
         RotatingJWKHandler,
         jwks_first=json.dumps(first).encode("utf-8"),
         jwks_second=json.dumps(second).encode("utf-8"),
         request_count=0,
+        delay=delay,
     )
 
 
