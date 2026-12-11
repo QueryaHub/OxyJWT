@@ -25,19 +25,22 @@ _DEFAULT_MAX_JWKS_BYTES = 256 * 1024
 
 
 def _read_limited_body(resp: Any, max_bytes: int, deadline: float) -> bytes:
-    # urlopen's timeout applies per blocking socket call, so a server that
-    # dribbles bytes (or stalls mid-body) would never trip it. Read in small
-    # chunks against a monotonic deadline instead, so the *total* fetch
-    # budget holds; resp.fp is the buffered http.client.HTTPResponse.
-    body = resp.fp
+    # Read through HTTPResponse's own semantics: resp.read1 de-chunks and
+    # honours Content-Length, while resp.fp would return the raw stream
+    # (chunk-size lines and all) and never see EOF under keep-alive.
+    # urlopen's socket timeout is per blocking call, so check the monotonic
+    # total budget around every chunk; a single read can still block up to
+    # the socket timeout, bounding the overshoot to one read.
     chunks: list[bytes] = []
     total = 0
     while True:
         if time.monotonic() >= deadline:
             raise TimeoutError("JWKS fetch exceeded the total timeout budget")
-        chunk = body.read1(65536)
+        chunk = resp.read1(65536)
         if not chunk:
             break
+        if time.monotonic() >= deadline:
+            raise TimeoutError("JWKS fetch exceeded the total timeout budget")
         chunks.append(chunk)
         total += len(chunk)
         if total > max_bytes:
@@ -212,18 +215,10 @@ class PyJWKClient:
                     self._kid_lru.move_to_end(kid)
                     return cached
         jwks = self.get_jwk_set(refresh=False)
-        # Capture the set generation (fetch timestamp) so a concurrent
-        # refresh that clears the LRU underneath us cannot leave a stale-set
-        # key in the fresh cache. None when tier-1 caching is off — then LRU
-        # staleness across fetches is by design (PyJWT parity).
-        with self._lock:
-            generation = self._jwk_set_fetched_at
         try:
             jwk = jwks[kid]
         except KeyError:
             jwks = self.get_jwk_set(refresh=True)
-            with self._lock:
-                generation = self._jwk_set_fetched_at
             try:
                 jwk = jwks[kid]
             except KeyError:
@@ -232,9 +227,12 @@ class PyJWKClient:
                 ) from None
         if self._cache_keys:
             with self._lock:
-                if self._jwk_set_fetched_at != generation:
-                    # The set was refreshed between resolution and insert;
-                    # the resolved key belongs to a stale set — skip caching.
+                # Compare set identity, not a timestamp: a refresh swaps in a
+                # new PyJWKSet object (and clears the LRU), so this closes
+                # the window where the refresh landed between resolution and
+                # the guard. None = tier-1 caching off, where LRU staleness
+                # across fetches is by design (PyJWT parity).
+                if self._jwk_set is not None and jwks is not self._jwk_set:
                     return jwk
                 self._kid_lru[kid] = jwk
                 while len(self._kid_lru) > self._max_cached_keys:
