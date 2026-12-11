@@ -51,7 +51,9 @@ def ec_jwk_dict(
     kid: str,
 ) -> dict[str, Any]:
     pub = key.public_key().public_numbers()
-    coord_len = 32 if crv == "P-256" else (48 if crv == "P-384" else 66)
+    # Coordinates are 32 (P-256) or 48 (P-384) bytes; ES512/P-521 has no
+    # support, so the old 66-byte fallback branch was dead.
+    coord_len = 32 if crv == "P-256" else 48
     return {
         "kty": "EC",
         "kid": kid,
