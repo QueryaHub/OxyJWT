@@ -341,6 +341,34 @@ def test_big_numeric_claim_validation_parity() -> None:
             outcome(lambda t: oxyjwt.decode(t, secret, algorithms=["HS256"]))
             == expected
         ), f"oxyjwt disagreeing with expectation for exp={exp!r}"
+def test_non_str_claim_keys_parity() -> None:
+    # orjson rejects non-str dict keys by default; json.dumps (and PyJWT)
+    # coerce int/float/bool/None keys. OPT_NON_STR_KEYS mirrors that.
+    # Decoded claims must match; payload *bytes* only where key ordering
+    # cannot diverge (PyJWT keeps insertion order, oxyjwt sorts via
+    # serde_json's BTreeMap).
+    secret = "hmac-secret-32-bytes-long-ok!!!"
+    for payload in (
+        {1: "a"},
+        {True: "b"},
+        {1.5: "c"},
+        {None: "d"},
+        {1: "a", "b": 2},
+        {"z": 1, 1: 2},
+    ):
+        py_token = jwt.encode(payload, secret, algorithm="HS256")
+        oxy_token = oxyjwt.encode(payload, secret, algorithm="HS256")
+        assert oxyjwt.decode(
+            oxy_token, secret, algorithms=["HS256"]
+        ) == jwt.decode(py_token, secret, algorithms=["HS256"]), payload
+
+    # Single non-str key: no ordering freedom — payload segments identical.
+    payload = {1: "a"}
+    py_token = jwt.encode(payload, secret, algorithm="HS256")
+    oxy_token = oxyjwt.encode(payload, secret, algorithm="HS256")
+    assert py_token.split(".")[1] == oxy_token.split(".")[1]
+
+
 def test_missing_required_claim_parity() -> None:
     # PyJWT's MissingRequiredClaimError carries a `.claim` attribute and
     # formats as 'Token is missing the "aud" claim'. The Rust exception was
