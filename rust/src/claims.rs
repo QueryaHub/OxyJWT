@@ -8,7 +8,18 @@ use std::borrow::Cow;
 use crate::errors;
 
 pub fn py_to_json_for_encode(value: &Bound<'_, PyAny>) -> PyResult<Value> {
-    py_to_json(value).map_err(|err| errors::encode_error(err.to_string()))
+    py_to_json(value).map_err(|err| {
+        // PyErr's Display prepends the exception class name
+        // ("InvalidTokenError: ..."); EncodeError must carry only the
+        // message, like every other error path.
+        let message = err
+            .value(value.py())
+            .as_any()
+            .str()
+            .and_then(|text| text.extract::<String>())
+            .unwrap_or_else(|_| "claims serialization failed".to_string());
+        errors::encode_error(message)
+    })
 }
 
 pub fn json_to_py(py: Python<'_>, value: &Value) -> PyResult<Py<PyAny>> {
