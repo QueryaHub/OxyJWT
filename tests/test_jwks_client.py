@@ -804,3 +804,97 @@ def test_jwks_client_missing_kid_parity_with_pyjwt() -> None:
     assert str(o_err) == str(p_err) == (
         'Unable to find a signing key that matches: "missing-kid"'
     )
+
+
+class _ChunkedHandler(BaseHTTPRequestHandler):
+    """HTTP/1.1 with Transfer-Encoding: chunked (manual chunk framing)."""
+
+    protocol_version = "HTTP/1.1"
+    body: ClassVar[bytes] = b"{}"
+
+    def do_GET(self) -> None:  # noqa: N802
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        half = len(self.body) // 2
+        for piece in (self.body[:half], self.body[half:]):
+            self.wfile.write(f"{len(piece):x}\r\n".encode() + piece + b"\r\n")
+        self.wfile.write(b"0\r\n\r\n")
+
+    def log_message(self, *args: object) -> None:  # noqa: D102
+        return
+
+
+class _KeepAliveHandler(BaseHTTPRequestHandler):
+    """HTTP/1.1 with Content-Length; the connection stays open after the body."""
+
+    protocol_version = "HTTP/1.1"
+    body: ClassVar[bytes] = b"{}"
+
+    def do_GET(self) -> None:  # noqa: N802
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(self.body)))
+        self.end_headers()
+        self.wfile.write(self.body)
+
+    def log_message(self, *args: object) -> None:  # noqa: D102
+        return
+
+
+def _serve_handler(handler_cls: type[BaseHTTPRequestHandler], body: bytes) -> str:
+    handler_cls.body = body
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    host, port = httpd.server_address
+    return f"http://{host}:{port}/jwks.json"
+
+
+def test_jwks_client_chunked_transfer_encoding() -> None:
+    # A raw-stream read would see the chunk-size lines; HTTPResponse.read1
+    # de-chunks.
+    jw = {"kty": "oct", "k": _b64u(b"the-shared-secret-xy"), "kid": "alpha"}
+    body = json.dumps({"keys": [jw]}).encode()
+    uri = _serve_handler(_ChunkedHandler, body)
+    c = PyJWKClient(uri, timeout=5.0)
+    assert c.get_jwk_set().keys[0].key_id == "alpha"
+
+
+def test_jwks_client_http11_content_length_keep_alive() -> None:
+    # Keep-alive never closes the stream; a raw read would block until the
+    # socket timeout instead of stopping at Content-Length.
+    jw = {"kty": "oct", "k": _b64u(b"the-shared-secret-xy"), "kid": "alpha"}
+    body = json.dumps({"keys": [jw]}).encode()
+    uri = _serve_handler(_KeepAliveHandler, body)
+    c = PyJWKClient(uri, timeout=2.0)
+    assert c.get_jwk_set().keys[0].key_id == "alpha"
+
+
+def test_jwks_client_stale_insert_skipped_when_refresh_precedes_guard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The refresh lands between set resolution and the LRU guard — a
+    # timestamp captured after resolution would already see the new
+    # generation; the identity comparison does not miss the window.
+    jw = {"kty": "oct", "k": _b64u(b"the-shared-secret-xy"), "kid": "alpha"}
+    uri = _serve_jwks({"keys": [jw]})
+    c = PyJWKClient(uri, cache_keys=True, timeout=5.0)
+    original_get_jwk_set = PyJWKClient.get_jwk_set
+    fired = {"done": False}
+
+    def racing_get_jwk_set(
+        self: PyJWKClient, refresh: bool = False
+    ) -> PyJWKSet:
+        result = original_get_jwk_set(self, refresh)
+        if not fired["done"] and not refresh:
+            fired["done"] = True
+            original_get_jwk_set(self, True)  # swap in a fresh set
+        return result
+
+    monkeypatch.setattr(PyJWKClient, "get_jwk_set", racing_get_jwk_set)
+    jwk = c.get_signing_key("alpha")
+    assert jwk.key_id == "alpha"
+    # The resolved key belongs to the pre-refresh set: not cached.
+    assert "alpha" not in c._kid_lru
