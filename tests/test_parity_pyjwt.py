@@ -3,8 +3,11 @@ from __future__ import annotations
 import base64
 import json
 import time
+import uuid
 import warnings
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from json import JSONEncoder
 
 import jwt
 import jwt.api_jwt as pyjwt_api
@@ -708,3 +711,81 @@ def test_hmac_short_key_warning_parity() -> None:
     ]
     # A PEM-derived key reports None and never warns on length.
     assert oxyjwt.EncodingKey.from_secret(short).hmac_secret_len == 17
+
+
+def test_serialization_divergence_matrix() -> None:
+    # Every other parity test encodes only int/str claims. These cases pin
+    # the three serialization divergences (each decided: document, not pin).
+    secret = "parity-secret-key-32-bytes-long!"
+    future = int(time.time()) + 300
+
+    # 1a. datetime claim: PyJWT's json.dumps raises TypeError; orjson emits
+    #     ISO-8601 natively (documented superset).
+    payload = {"d": datetime(2030, 1, 1, tzinfo=timezone.utc), "exp": future}
+    with pytest.raises(TypeError):
+        jwt.encode(payload, secret)
+    claims = oxyjwt.decode(
+        oxyjwt.encode(payload, secret), secret, algorithms=["HS256"]
+    )
+    assert claims["d"] == "2030-01-01T00:00:00+00:00"
+
+    # 1b. UUID claim: same shape; orjson emits str(uuid).
+    value = uuid.UUID(int=42)
+    payload = {"d": value, "exp": future}
+    with pytest.raises(TypeError):
+        jwt.encode(payload, secret)
+    claims = oxyjwt.decode(
+        oxyjwt.encode(payload, secret), secret, algorithms=["HS256"]
+    )
+    assert claims["d"] == str(value)
+
+    # 1c. Decimal claim: parity — both raise TypeError without a default
+    #     hook (orjson does not serialize Decimal natively either), and with
+    #     a hook Decimal reaches it in both.
+    payload = {"d": Decimal("1.5"), "exp": future}
+    for mod in (oxyjwt, jwt):
+        with pytest.raises(TypeError):
+            mod.encode(payload, secret)
+
+    class DecEncoder(JSONEncoder):
+        def default(self, o: object) -> object:
+            if isinstance(o, Decimal):
+                return float(o)
+            return super().default(o)
+
+    payload = {"d": Decimal("1.5"), "exp": future}
+    o_tok = oxyjwt.encode(payload, secret, json_encoder=DecEncoder)
+    p_tok = jwt.encode(payload, secret, json_encoder=DecEncoder)
+    assert oxyjwt.decode(o_tok, secret, algorithms=["HS256"]) == (
+        jwt.decode(p_tok, secret, algorithms=["HS256"])
+    )
+
+    # 2. json_encoder.default: custom classes reach the hook in both;
+    #    datetime is BYPASSED in OxyJWT (orjson-native) while PyJWT calls
+    #    the hook — the canonical recipe diverges visibly.
+    class Marker:
+        pass
+
+    class RecipeEncoder(JSONEncoder):
+        def default(self, o: object) -> object:
+            if isinstance(o, Marker):
+                return "marker!"
+            if isinstance(o, datetime):
+                return int(o.timestamp())
+            return super().default(o)
+
+    dt = datetime(2030, 1, 1, tzinfo=timezone.utc)
+    payload = {"m": Marker(), "d": dt, "exp": future}
+    o_claims = oxyjwt.decode(
+        oxyjwt.encode(payload, secret, json_encoder=RecipeEncoder),
+        secret,
+        algorithms=["HS256"],
+    )
+    p_claims = jwt.decode(
+        jwt.encode(payload, secret, json_encoder=RecipeEncoder),
+        secret,
+        algorithms=["HS256"],
+    )
+    assert o_claims["m"] == p_claims["m"] == "marker!"
+    assert p_claims["d"] == int(dt.timestamp())
+    assert o_claims["d"] == "2030-01-01T00:00:00+00:00"
