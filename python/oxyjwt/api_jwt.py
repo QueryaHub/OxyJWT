@@ -220,6 +220,11 @@ class PyJWT:
         if json_encoder is None:
             body_b = orjson.dumps(pl, option=_non_str)
         else:
+            # orjson calls `default` only for types it does not handle
+            # natively: an encoder hook rewriting datetime/UUID is bypassed
+            # (the native ISO/hyphenated string wins), while Decimal and
+            # unknown classes still reach it. Documented in
+            # docs-site/docs/usage/migration-pyjwt.md.
             body_b = orjson.dumps(
                 pl,
                 option=_non_str,
