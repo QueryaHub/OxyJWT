@@ -79,10 +79,12 @@ class PyJWK:
 
 class PyJWKSet:
     def __init__(self, keys: list[dict[str, Any]]) -> None:
-        if not keys:
-            raise PyJWKSetError("The JWK Set did not contain any keys")
+        # Type check first: a falsy non-list (e.g. PyJWKSet(())) is a wrong
+        # type, not an empty set — the emptiness message would mislead.
         if not isinstance(keys, list):
             raise PyJWKSetError("Invalid JWK Set value")
+        if not keys:
+            raise PyJWKSetError("The JWK Set did not contain any keys")
         self._raw_keys: list[dict[str, Any]] = [
             k for k in keys if isinstance(k, dict)
         ]
