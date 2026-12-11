@@ -43,6 +43,11 @@ _UNVERIFIED_DECODE_WARNING = (
     "signature verification; claims must not be used for authorization."
 )
 
+_DETACHED_PAYLOAD_REQUIRED = (
+    'It is required that you pass in a value for the "detached_payload" '
+    "argument to decode a message having the b64 header set to false."
+)
+
 # Distinguishes "claim absent" from "claim present but null", which must still
 # be rejected as a malformed value.
 _MISSING: Any = object()
@@ -97,10 +102,7 @@ def _require_detached_payload_for_rfc7797(
         return
     header_peek = _as_plain_dict(_oxyjwt.get_unverified_header(token))
     if header_peek.get("b64") is False:
-        raise DecodeError(
-            'It is required that you pass in a value for the "detached_payload" '
-            "argument to decode a message having the b64 header set to false."
-        )
+        raise DecodeError(_DETACHED_PAYLOAD_REQUIRED)
 
 
 def _check_string_or_iterable(value: object, name: str) -> None:
@@ -234,11 +236,7 @@ class PyJWT:
                 if len(segments) >= 3 and segments[1] == "":
                     header_peek = _as_plain_dict(_oxyjwt.get_unverified_header(token))
                     if header_peek.get("b64") is False:
-                        raise DecodeError(
-                            'It is required that you pass in a value for the '
-                            '"detached_payload" argument to decode a message '
-                            "having the b64 header set to false."
-                        )
+                        raise DecodeError(_DETACHED_PAYLOAD_REQUIRED)
             return _oxyjwt.decode(
                 token,
                 key,
@@ -307,11 +305,7 @@ class PyJWT:
                 if len(segments) >= 3 and segments[1] == "":
                     header_peek = _as_plain_dict(_oxyjwt.get_unverified_header(token))
                     if header_peek.get("b64") is False:
-                        raise DecodeError(
-                            'It is required that you pass in a value for the '
-                            '"detached_payload" argument to decode a message '
-                            "having the b64 header set to false."
-                        )
+                        raise DecodeError(_DETACHED_PAYLOAD_REQUIRED)
             payload, header, signature = _oxyjwt.decode_verified_complete(
                 token,
                 key,
@@ -408,7 +402,18 @@ class PyJWT:
         if not verify_signature:
             header_obj, pld_bytes, sigb = _oxyjwt.jws_parse_compact(token)
             header = _as_plain_dict(header_obj)
-            if detached_payload is not None:
+            if header.get("b64") is False:
+                # PyJWT parity: even unverified decode treats b64:false as
+                # detached — the empty payload segment is by design, so the
+                # crit declaration and the external payload are required.
+                crit = header.get("crit") or []
+                if not isinstance(crit, list) or "b64" not in crit:
+                    raise InvalidTokenError(
+                        "The 'b64' header parameter requires 'b64' to be "
+                        "listed in 'crit'."
+                    )
+                if detached_payload is None:
+                    raise DecodeError(_DETACHED_PAYLOAD_REQUIRED)
                 pld_bytes = bytes(detached_payload)
             pl_out = _as_plain_dict(
                 orjson.loads(pld_bytes)
