@@ -209,11 +209,12 @@ class PyJWT:
         # the comparisons themselves. True when no argument changes the
         # default verified-decode behaviour: with nothing but `algorithms`
         # supplied, Rust validates exp/nbf and has no audience/issuer/subject
-        # to check, so the remaining claim rules reduce to
-        # `_validate_claims_default`. A `timedelta` leeway never compares
-        # equal to `0` and therefore takes the general path, as do algorithm
-        # containers the native module cannot read directly (a set or an
-        # iterator), which the general path normalises with `list()`.
+        # to check, so the remaining claim rules live entirely in the Rust
+        # validator (claims_validate::validate_claims_dict). A `timedelta`
+        # leeway never compares equal to `0` and therefore takes the general
+        # path, as do algorithm containers the native module cannot read
+        # directly (a set or an iterator), which the general path
+        # normalises with `list()`.
         if (
             self._default_options
             and not kwargs
@@ -491,65 +492,6 @@ class PyJWT:
             "header": header,
             "signature": _sig_as_bytes(sigb),
         }
-
-    def _validate_claims_default(
-        self,
-        payload: dict[str, Any],
-        *,
-        audience_checked: bool = False,
-        subject_checked: bool = False,
-    ) -> None:
-        """Claim checks left to Python after a plain verified decode.
-
-        Equivalent to :meth:`_validate_claims` with default options, no
-        ``require`` list, zero leeway and both ``rust_time_claims`` and
-        ``rust_standard_claims`` true: Rust already validated ``exp``/``nbf``,
-        so only ``iat``, the Python ``exp`` boundary, the "no audience
-        expected" rule and the ``sub`` type check remain.
-
-        ``exp`` is only re-checked here when it is not a plain ``int``. Rust
-        already enforced ``exp > now`` using an integer clock (leeway is 0 on
-        this path), and for an integer ``exp`` that is the exact same
-        predicate as the truncating check below, so redoing it would only
-        cost a ``time.time()`` call for no behavioural difference. A ``float``
-        ``exp`` still needs it: Rust rounds a fractional value to the nearest
-        second, while PyJWT (and the check below, for parity) truncates it,
-        so the two can disagree right at the boundary.
-        """
-        iat = payload.get("iat", _MISSING)
-        exp = payload.get("exp", _MISSING)
-        exp_needs_check = exp is not _MISSING and type(exp) is not int
-
-        if iat is not _MISSING or exp_needs_check:
-            now = time.time()
-
-            if iat is not _MISSING:
-                try:
-                    iat_value = int(iat)
-                except (ValueError, TypeError) as e:
-                    raise InvalidIssuedAtError(
-                        "Issued At claim (iat) must be an integer."
-                    ) from e
-                if iat_value > now:
-                    raise ImmatureSignatureError("The token is not yet valid (iat)")
-
-            if exp_needs_check:
-                try:
-                    exp_value = int(exp)
-                except (ValueError, TypeError) as e:
-                    raise DecodeError(
-                        "Expiration Time claim (exp) must be an integer."
-                    ) from e
-                if exp_value <= now:
-                    raise ExpiredSignatureError("Signature has expired")
-
-        if not audience_checked and payload.get("aud"):
-            raise InvalidAudienceError("Invalid audience")
-
-        if not subject_checked:
-            sub = payload.get("sub", _MISSING)
-            if sub is not _MISSING and not isinstance(sub, str):
-                raise InvalidSubjectError("Subject must be a string")
 
     def _validate_claims(
         self,
