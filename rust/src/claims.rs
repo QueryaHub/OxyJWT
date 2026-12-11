@@ -176,8 +176,16 @@ fn json_to_bound<'py>(py: Python<'py>, value: &Value) -> PyResult<Bound<'py, PyA
     }
 }
 
+/// Maximum claims nesting depth (containers). serde_json's implicit
+/// 128-level limit rejected payloads its own encoder (orjson) produced;
+/// the limit is disabled there and counted here instead, so every token
+/// OxyJWT encodes decodes back and pathological payloads fail with a
+/// clean error instead of a stack overflow.
+const MAX_CLAIMS_DEPTH: usize = 4096;
+
 struct PyAnySeed<'py> {
     py: Python<'py>,
+    depth: usize,
 }
 
 impl<'de, 'py> DeserializeSeed<'de> for PyAnySeed<'py> {
@@ -187,12 +195,16 @@ impl<'de, 'py> DeserializeSeed<'de> for PyAnySeed<'py> {
     where
         D: Deserializer<'de>,
     {
-        deserializer.deserialize_any(PyAnyVisitor { py: self.py })
+        deserializer.deserialize_any(PyAnyVisitor {
+            py: self.py,
+            depth: self.depth,
+        })
     }
 }
 
 struct PyAnyVisitor<'py> {
     py: Python<'py>,
+    depth: usize,
 }
 
 impl<'de, 'py> Visitor<'de> for PyAnyVisitor<'py> {
@@ -287,7 +299,15 @@ impl<'de, 'py> Visitor<'de> for PyAnyVisitor<'py> {
             Some(len) => Vec::with_capacity(len),
             None => Vec::new(),
         };
-        while let Some(elem) = seq.next_element_seed(PyAnySeed { py: self.py })? {
+        if self.depth >= MAX_CLAIMS_DEPTH {
+            return Err(de::Error::custom(format!(
+                "claims nesting exceeds the {MAX_CLAIMS_DEPTH}-level depth limit"
+            )));
+        }
+        while let Some(elem) = seq.next_element_seed(PyAnySeed {
+            py: self.py,
+            depth: self.depth + 1,
+        })? {
             elements.push(elem);
         }
         PyList::new(self.py, elements)
@@ -300,10 +320,18 @@ impl<'de, 'py> Visitor<'de> for PyAnyVisitor<'py> {
     where
         A: MapAccess<'de>,
     {
+        if self.depth >= MAX_CLAIMS_DEPTH {
+            return Err(de::Error::custom(format!(
+                "claims nesting exceeds the {MAX_CLAIMS_DEPTH}-level depth limit"
+            )));
+        }
         let dict = PyDict::new(self.py);
         while let Some(key) = map.next_key::<Cow<'_, str>>()? {
             let py_key = claim_key(self.py, &key);
-            let val = map.next_value_seed(PyAnySeed { py: self.py })?;
+            let val = map.next_value_seed(PyAnySeed {
+                py: self.py,
+                depth: self.depth + 1,
+            })?;
             dict.set_item(py_key, val).map_err(de::Error::custom)?;
         }
         Ok(dict.into_any())
@@ -315,8 +343,12 @@ pub fn deserialize_claims_dict<'py>(
     bytes: &[u8],
 ) -> Result<Bound<'py, PyDict>, String> {
     let mut de = serde_json::Deserializer::from_slice(bytes);
+    // The depth counter in PyAnyVisitor replaces serde_json's implicit
+    // 128-level limit (it rejected its own encoder's output); disabling it
+    // here keeps stack safety under the counted cap.
+    de.disable_recursion_limit();
     let obj = de
-        .deserialize_any(PyAnyVisitor { py })
+        .deserialize_any(PyAnyVisitor { py, depth: 0 })
         .map_err(|e| e.to_string())?;
     de.end().map_err(|e| e.to_string())?;
     obj.cast_into::<PyDict>()
