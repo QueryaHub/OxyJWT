@@ -175,6 +175,15 @@ def _json_default_from_encoder(encoder_cls: type[JSONEncoder]) -> Callable[[Any]
 
 
 class PyJWT:
+    """Class-shaped mirror of the module-level JWT API.
+
+    Instance ``options`` merge over the library defaults at construction
+    and per-call ``options`` merge over the instance options — later,
+    more specific wins (PyJWT semantics). Switching a check off in
+    instance options disables the native fast decode path for that
+    instance.
+    """
+
     def __init__(self, options: dict[str, Any] | None = None) -> None:
         self._options: dict[str, Any] = {**_DEFAULT_DECODE_OPTIONS, **(options or {})}
         # Instance options can switch individual checks off, so the fast decode
@@ -194,6 +203,22 @@ class PyJWT:
         json_encoder: type[JSONEncoder] | None = None,
         sort_headers: bool = True,
     ) -> str:
+        """Sign ``payload`` and return a compact JWT string.
+
+        ``payload`` must be a dict (a list raises ``TypeError``);
+        ``datetime`` values in ``exp``/``iat``/``nbf`` become Unix
+        timestamps. ``json_encoder`` feeds orjson's ``default`` hook for
+        custom (non-orjson-native) values. ``sort_headers`` is accepted
+        for PyJWT compatibility and does not change the output (claim
+        keys always sort).
+
+        Raises ``EncodeError`` for invalid payloads or unsupported
+        headers, ``InvalidAlgorithmError`` for unsupported algorithms or
+        ``alg`` header overrides, ``InvalidKeyError`` for invalid key
+        material, and emits ``InsecureKeyLengthWarning`` when an HMAC key
+        is below the RFC 7518 §3.2 minimum (a ``PyJWT`` instance with
+        ``options={"enforce_minimum_key_length": True}`` raises instead).
+        """
         if not isinstance(payload, dict):
             raise TypeError(
                 "Expecting a dict object, as JWT only supports JSON objects as payloads."
@@ -241,6 +266,10 @@ class PyJWT:
         algorithm: str | None = "HS256",
         headers: dict[str, Any] | None = None,
     ) -> str:
+        """High-performance signing variant taking an already-serialized
+        JSON payload (``str``/``bytes``); the same parameters, warnings,
+        and exceptions as :meth:`encode` minus the dict-serialization
+        step."""
         alg = algorithm if algorithm is not None else "HS256"
         _check_hmac_key_length(
             key,
@@ -264,6 +293,24 @@ class PyJWT:
         typ: str | None = None,
         **kwargs: Any,
     ) -> Any:
+        """Verify a JWT and return its claims (delegates to
+        :meth:`decode_complete`).
+
+        With ``options["verify_signature"]`` true (the default),
+        ``algorithms`` is required and the JWS signature is verified in
+        the Rust core. ``typ`` enables the protected-header check
+        (RFC 7515 §4.1.6, case-insensitive). ``leeway`` accepts floats or
+        ``timedelta``. Extra ``kwargs`` warn ``RemovedInPyJWT3Warning``
+        (PyJWT 2.x compatibility surface). Unverified decode
+        (``verify_signature=False``) emits ``InsecureDecodeWarning`` and
+        defaults the time/issuer/audience/subject/jti checks to off.
+
+        Raises ``InvalidSignatureError``, ``ExpiredSignatureError``,
+        ``ImmatureSignatureError``, ``InvalidAudienceError``,
+        ``InvalidIssuerError``, ``InvalidJTIError``, ``InvalidSubjectError``,
+        ``InvalidAlgorithmError``, ``MissingRequiredClaimError``,
+        ``InvalidTokenError``, ``DecodeError``, or ``InvalidKeyError``.
+        """
         # Inlined instead of a shared `_is_plain_decode` helper: this condition
         # runs on every call, and a 9-argument function call costs more than
         # the comparisons themselves. True when no argument changes the
@@ -348,6 +395,9 @@ class PyJWT:
         typ: str | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
+        """Same parameters and checks as :meth:`decode`, but returns a
+        dict with ``payload``, ``header``, and ``signature`` (bytes),
+        matching common PyJWT usage."""
         # See the matching block in `decode()` for why this is inlined rather
         # than calling a shared `_is_plain_decode` / rfc7797-peek helper.
         if (
