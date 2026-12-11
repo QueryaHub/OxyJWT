@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import time
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from json import JSONEncoder
 
 import orjson
 import pytest
@@ -415,3 +417,63 @@ def test_unrequested_aud_rejected_by_rust() -> None:
 
 
 
+
+
+def test_decode_extra_kwargs_warns_removed_in_pyjwt3() -> None:
+    # The kwargs deprecation fires on both decode and decode_complete.
+    token = oxyjwt.encode({"sub": "u"}, "secret")
+    with pytest.warns(oxyjwt.RemovedInPyJWT3Warning, match="is deprecated"):
+        oxyjwt.decode(token, "secret", algorithms=["HS256"], bogus=1)
+    with pytest.warns(oxyjwt.RemovedInPyJWT3Warning, match="is deprecated"):
+        oxyjwt.decode_complete(token, "secret", algorithms=["HS256"], bogus=1)
+
+
+def test_decode_verify_mismatch_warns_deprecation() -> None:
+    # `verify=` only warns when it disagrees with the effective
+    # verify_signature option (PyJWT 2.x parity).
+    token = oxyjwt.encode({"sub": "u"}, "secret")
+    with pytest.warns(DeprecationWarning, match="`verify` argument"):
+        oxyjwt.decode(token, "secret", algorithms=["HS256"], verify=False)
+    with pytest.warns(DeprecationWarning, match="`verify` argument"):
+        oxyjwt.decode_complete(
+            token, "secret", algorithms=["HS256"], verify=False
+        )
+    # A matching verify= is silent.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        oxyjwt.decode(token, "secret", algorithms=["HS256"], verify=True)
+
+
+def test_decode_complete_detached_payload_must_be_bytes() -> None:
+    token = oxyjwt.encode({"sub": "u"}, "secret")
+    with pytest.raises(TypeError, match="detached_payload must be bytes"):
+        oxyjwt.decode_complete(
+            token,
+            "secret",
+            algorithms=["HS256"],
+            detached_payload="str",  # type: ignore[arg-type]
+        )
+
+
+def test_json_encoder_default_hook_roundtrip() -> None:
+    # A custom (non-orjson-native) object goes through the json_encoder's
+    # default() hook — pins the contract that the hook is wired into
+    # orjson's default= callback.
+    class Marker:
+        pass
+
+    class MarkerEncoder(JSONEncoder):
+        def default(self, o: object) -> object:
+            if isinstance(o, Marker):
+                return "marker!"
+            return super().default(o)
+
+    payload = {"m": Marker(), "exp": int(time.time()) + 300}
+    token = oxyjwt.encode(
+        payload,
+        "secret",
+        algorithm="HS256",
+        json_encoder=MarkerEncoder,
+    )
+    claims = oxyjwt.decode(token, "secret", algorithms=["HS256"])
+    assert claims["m"] == "marker!"
