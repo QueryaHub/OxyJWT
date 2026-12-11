@@ -1,6 +1,9 @@
 """RFC 7797 detached payload decode (issue #26)."""
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import time
 
@@ -99,3 +102,56 @@ def test_detached_rejects_unsupported_crit_parameter() -> None:
             token, "secret", algorithms=["HS256"], detached_payload=body
         )
 
+
+
+def test_unverified_decode_requires_detached_payload() -> None:
+    # PyJWT errors on unverified decode of a b64:false token without the
+    # external payload; OxyJWT used to silently return empty claims.
+    token, body = _make_rfc7797_token()
+    opts = {"verify_signature": False}
+    with pytest.raises(oxyjwt.DecodeError, match="detached_payload"):
+        oxyjwt.decode_complete(
+            token, "secret", options=opts, detached_payload=None
+        )
+    with pytest.raises(jwt.DecodeError, match="detached_payload"):
+        jwt.decode_complete(
+            token, "secret", algorithms=["HS256"], options=opts
+        )
+    out = oxyjwt.decode_complete(
+        token, "secret", options=opts, detached_payload=body
+    )
+    expected = jwt.decode_complete(
+        token, "secret", algorithms=["HS256"], options=opts, detached_payload=body
+    )
+    assert out["payload"] == expected["payload"]
+    # decode() goes through the same path.
+    with pytest.raises(oxyjwt.DecodeError, match="detached_payload"):
+        oxyjwt.decode(token, "secret", algorithms=["HS256"], options=opts)
+
+
+def test_unverified_b64_false_requires_crit_b64() -> None:
+    # b64:false without "b64" listed in crit: PyJWT raises
+    # InvalidTokenError before any signature work; unverified decode must
+    # match instead of accepting the header.
+    header_b64 = base64.urlsafe_b64encode(
+        json.dumps({"alg": "HS256", "b64": False}).encode()
+    ).rstrip(b"=")
+    body = b'{"sub":"u"}'
+    sig = hmac.new(
+        b"secret", header_b64 + b"." + body, hashlib.sha256
+    ).digest()
+    token = (
+        header_b64
+        + b"."
+        + b"."
+        + base64.urlsafe_b64encode(sig).rstrip(b"=")
+    ).decode()
+    opts = {"verify_signature": False}
+    with pytest.raises(oxyjwt.InvalidTokenError, match="listed in 'crit'"):
+        oxyjwt.decode_complete(
+            token, "secret", options=opts, detached_payload=body
+        )
+    with pytest.raises(jwt.InvalidTokenError, match="listed in 'crit'"):
+        jwt.decode_complete(
+            token, "secret", algorithms=["HS256"], options=opts, detached_payload=body
+        )
