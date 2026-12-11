@@ -15,6 +15,7 @@ import orjson
 from oxyjwt import _oxyjwt
 from oxyjwt.exceptions import (
     DecodeError,
+    EncodeError,
     ExpiredSignatureError,
     ImmatureSignatureError,
     InvalidAudienceError,
@@ -217,19 +218,30 @@ class PyJWT:
         # claim keys to their JSON spellings ("1", "1.5", "true", "null");
         # orjson rejects non-str keys without the flag.
         _non_str = orjson.OPT_SORT_KEYS | orjson.OPT_NON_STR_KEYS
-        if json_encoder is None:
-            body_b = orjson.dumps(pl, option=_non_str)
-        else:
-            # orjson calls `default` only for types it does not handle
-            # natively: an encoder hook rewriting datetime/UUID is bypassed
-            # (the native ISO/hyphenated string wins), while Decimal and
-            # unknown classes still reach it. Documented in
-            # docs-site/docs/usage/migration-pyjwt.md.
-            body_b = orjson.dumps(
-                pl,
-                option=_non_str,
-                default=_json_default_from_encoder(json_encoder),
-            )
+        try:
+            if json_encoder is None:
+                body_b = orjson.dumps(pl, option=_non_str)
+            else:
+                # orjson calls `default` only for types it does not handle
+                # natively: an encoder hook rewriting datetime/UUID is
+                # bypassed (the native ISO/hyphenated string wins), while
+                # Decimal and unknown classes still reach it. Documented in
+                # docs-site/docs/usage/migration-pyjwt.md.
+                body_b = orjson.dumps(
+                    pl,
+                    option=_non_str,
+                    default=_json_default_from_encoder(json_encoder),
+                )
+        except TypeError as e:
+            # orjson rejects ints beyond 64 bits before consulting the
+            # default hook; snowflake-style IDs are the common case.
+            if "64-bit" in str(e):
+                raise EncodeError(
+                    "payload integers must fit the 64-bit range (orjson "
+                    "limit); encode snowflake-style IDs beyond 2**64 as "
+                    "strings"
+                ) from e
+            raise
         # PyJWT checks key length in _sign — after payload serialization,
         # before signing — so payload errors surface first.
         _check_hmac_key_length(
