@@ -363,7 +363,10 @@ fn raw_decoding_key_from_py<'a>(
     )))
 }
 
-/// Copy HMAC secret material from Python; buffer is zeroized on drop.
+/// Copy HMAC secret material from Python; the transient copy is zeroized
+/// on drop. Note: jsonwebtoken keeps its own plain `Vec<u8>` copy of the
+/// secret inside the key object, so zeroization here covers this buffer
+/// only — not the resident secret in long-lived keys.
 fn secret_bytes_from_py(value: &Bound<'_, PyAny>) -> PyResult<Zeroizing<Vec<u8>>> {
     Ok(Zeroizing::new(bytes_from_py(value)?))
 }
