@@ -281,3 +281,14 @@ def test_decoding_key_from_jwk_error_parity() -> None:
 
 
 
+
+
+def test_pyjwkset_wrong_type_error_precedes_empty() -> None:
+    # A falsy non-list is a type error, not an empty set: the emptiness
+    # message would mislead. The type check must run first.
+    for wrong in ((), 0, "", None):
+        with pytest.raises(PyJWKSetError, match="Invalid JWK Set value"):
+            PyJWKSet(wrong)  # type: ignore[arg-type]
+    # An empty list is still reported as an empty set.
+    with pytest.raises(PyJWKSetError, match="did not contain any keys"):
+        PyJWKSet([])
