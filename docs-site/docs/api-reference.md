@@ -28,6 +28,9 @@ Raises:
 - `InvalidAlgorithmError` for unsupported algorithms or `alg` header overrides.
 - `InvalidKeyError` for invalid key material.
 
+!!! note
+    HMAC keys below the RFC 7518 §3.2 minimum recommended length (32/48/64 bytes for HS256/384/512) emit `InsecureKeyLengthWarning`; a `PyJWT` instance created with `options={"enforce_minimum_key_length": True}` raises `InvalidKeyError` instead. The check covers raw `str`/`bytes` keys and `EncodingKey.from_secret` secrets (see [Differences from PyJWT](https://github.com/QueryaHub/OxyJWT#differences-from-pyjwt) for the `PyJWK`/`DecodingKey` gap).
+
 ## `encode_json`
 
 ```python
@@ -81,7 +84,7 @@ Parameters:
 Supported `options` keys (booleans unless noted):
 
 - `verify_signature` — verify the JWS signature (default `True`).
-- `verify_exp`, `verify_nbf`, `verify_iat`, `verify_aud`, `verify_iss`, `verify_sub`, `strict_aud`
+- `verify_exp`, `verify_nbf`, `verify_iat`, `verify_aud`, `verify_iss`, `verify_sub`, `verify_jti`, `strict_aud`
 - `require_exp` — require an `exp` claim in the token
 - `require` — list of claim names that must be present (may also be passed on the `PyJWT` instance)
 
@@ -94,6 +97,7 @@ Raises:
 - `ImmatureSignatureError`
 - `InvalidAudienceError`
 - `InvalidIssuerError`
+- `InvalidJTIError`
 - `InvalidSubjectError`
 - `InvalidAlgorithmError`
 - `MissingRequiredClaimError`
@@ -154,9 +158,12 @@ class EncodingKey:
 
     @staticmethod
     def from_ed_pem(pem: str | bytes) -> EncodingKey: ...
+
+    @property
+    def hmac_secret_len(self) -> int | None: ...
 ```
 
-Use `EncodingKey` for signing tokens.
+Use `EncodingKey` for signing tokens. `hmac_secret_len` is the byte length of the secret for `from_secret` keys (`None` for PEM-based keys); the encode path uses it for the `InsecureKeyLengthWarning` check.
 
 ## `DecodingKey`
 
@@ -381,6 +388,7 @@ OxyJWTError
     ├── InvalidAudienceError
     ├── InvalidIssuerError
     ├── InvalidIssuedAtError
+    ├── InvalidJTIError
     ├── InvalidSubjectError
     ├── InvalidAlgorithmError
     └── MissingRequiredClaimError
@@ -397,4 +405,5 @@ All warning classes are exported from `oxyjwt`:
 | `InsecureDecodeWarning` | `UserWarning` | Decoding with `verify_signature=False` — claims are untrusted. |
 | `PyJWKSetSkipWarning` | `UserWarning` | A JWKS entry cannot be materialized (e.g. a `use: enc` key) and is skipped. |
 | `InsecureJWKSUriWarning` | `UserWarning` | A JWKS fetch runs over plain HTTP (RFC 8725 §3.10). |
+| `InsecureKeyLengthWarning` | `UserWarning` | An HMAC signing key is below the RFC 7518 §3.2 minimum (32/48/64 bytes for HS256/384/512). Encode side only; see [encode](#encode). |
 | `RemovedInPyJWT3Warning` | `DeprecationWarning` | PyJWT 2.x compatibility surface: unsupported extra kwargs to `decode` / `decode_complete`. |

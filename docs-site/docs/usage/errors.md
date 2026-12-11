@@ -37,6 +37,7 @@ OxyJWTError
     ├── InvalidAudienceError
     ├── InvalidIssuerError
     ├── InvalidIssuedAtError
+    ├── InvalidJTIError
     ├── InvalidSubjectError
     ├── InvalidAlgorithmError
     └── MissingRequiredClaimError
@@ -53,6 +54,7 @@ The `PyJWK*` family covers JWK/JWKS handling (`PyJWK`, `PyJWKSet`, `PyJWKClient`
 | `InvalidSignatureError` | Token signature does not match the key. |
 | `InvalidAudienceError` | Token `aud` does not match `audience`. |
 | `InvalidIssuerError` | Token `iss` does not match `issuer`. |
+| `InvalidJTIError` | A `jti` claim is present but not a string (gated by `verify_jti`). |
 | `InvalidAlgorithmError` | Unsupported algorithm, `none`, empty allow-list, or mismatched key family. |
 | `MissingRequiredClaimError` | A claim listed in `require` is missing (carries `.claim` with the claim name). |
 | `InvalidKeyError` | Key material cannot be parsed or is used with the wrong API. |

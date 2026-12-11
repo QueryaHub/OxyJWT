@@ -124,6 +124,7 @@ Supported options:
 - `strict_aud` — when `True`, require a single string `audience` argument and an exact string `aud` claim (no list matching; PyJWT parity).
 - `verify_iss` — validate `iss` when `issuer` is provided.
 - `verify_sub` — validate `sub` when `subject` is provided (defaults to `False` when `verify_signature` is `False`).
+- `verify_jti` — validate that a present `jti` claim is a string (defaults to `False` when `verify_signature` is `False`).
 - `require_exp` — require the `exp` claim.
 - `require` — list of claim names that must be present.
 
@@ -135,6 +136,7 @@ Supported options:
 | `exp`, `nbf` | Rust | Python |
 | `iat` | Python | Python |
 | `aud`, `iss`, `sub` | Rust when parameters/options enable it; Python also enforces PyJWT-style rules (e.g. `aud` present without an `audience` argument) | Python |
+| `jti` | Rust (gated by `verify_jti`); Python re-runs the rule when the Rust claim pass is skipped | Python |
 
 **`leeway`:** may be a `float` or `timedelta`. On verified decode, whole-second values are applied in Rust (`exp`/`nbf`, rounded to the nearest second). Fractional leeway (e.g. `0.5`) is applied in Python for `exp`/`nbf`/`iat` so behavior matches PyJWT; `iat` always uses the full float value.
 
