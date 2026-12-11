@@ -20,7 +20,10 @@ base64 = "0.22"
 jsonwebtoken = { version = "10", default-features = false, features = ["use_pem"] }
 pyo3 = { version = "0.28", features = ["abi3-py310"] }
 serde = "1"
-serde_json = "1"
+# unbounded_depth: the claims deserializer counts nesting itself (MAX_CLAIMS_DEPTH
+# in claims.rs) and disables serde_json's implicit 128-level limit, which
+# rejected payloads its own encoder (orjson) produced.
+serde_json = { version = "1", features = ["unbounded_depth"] }
 zeroize = "1"
 
 # Used directly (not just through jsonwebtoken) so RSA/RSA-PSS private keys can be

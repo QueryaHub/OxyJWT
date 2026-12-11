@@ -789,3 +789,64 @@ def test_serialization_divergence_matrix() -> None:
     assert o_claims["m"] == p_claims["m"] == "marker!"
     assert p_claims["d"] == int(dt.timestamp())
     assert o_claims["d"] == "2030-01-01T00:00:00+00:00"
+def test_deep_nesting_agreement_and_decode_cap() -> None:
+    # serde_json's implicit 128-level limit rejected payloads its own
+    # encoder (orjson) produced. The Rust claims deserializer now counts
+    # nesting itself (MAX_CLAIMS_DEPTH = 4096): everything OxyJWT encodes
+    # decodes back on both paths, and pathological payloads fail with a
+    # clean error instead of a stack overflow.
+    secret = "parity-secret-key-32-bytes-long!"
+
+    def deep(n: int) -> dict:
+        d: dict = {}
+        x = d
+        for _ in range(n):
+            y: dict = {}
+            x["a"] = y
+            x = y
+        return d
+
+    payload = deep(200)
+    token = oxyjwt.encode(payload, secret)
+    assert oxyjwt.decode(token, secret, algorithms=["HS256"]) == payload
+    assert oxyjwt.decode_unverified(token) == payload
+
+    def deep_token(n: int) -> str:
+        body = '{"a":' * n + "1" + "}" * n
+        header = (
+            base64.urlsafe_b64encode(json.dumps({"alg": "HS256"}).encode())
+            .rstrip(b"=")
+            .decode()
+        )
+        return f"{header}.{base64.urlsafe_b64encode(body.encode()).rstrip(b'=').decode()}."
+
+    assert oxyjwt.decode_unverified(deep_token(4096)) is not None
+    with pytest.raises(oxyjwt.DecodeError, match="depth limit"):
+        oxyjwt.decode_unverified(deep_token(4097))
+
+
+def test_bigint_claim_parity_divergence() -> None:
+    # orjson/serde_json cap integers at 64 bits; PyJWT's json round-trips
+    # arbitrary ints exactly. Pinned divergence: OxyJWT's encode rejects
+    # >2^64 with a message naming the limit (snowflake-style IDs go as
+    # strings), and its decode widens them to float.
+    secret = "parity-secret-key-32-bytes-long!"
+    big = 2**70
+
+    p_tok = jwt.encode({"b": big}, secret)
+    assert jwt.decode(p_tok, secret, algorithms=["HS256"])["b"] == big
+
+    with pytest.raises(oxyjwt.EncodeError, match="64-bit"):
+        oxyjwt.encode({"b": big}, secret)
+
+    header = (
+        base64.urlsafe_b64encode(json.dumps({"alg": "HS256"}).encode())
+        .rstrip(b"=")
+        .decode()
+    )
+    body = base64.urlsafe_b64encode(
+        json.dumps({"b": big}).encode()
+    ).rstrip(b"=").decode()
+    claims = oxyjwt.decode_unverified(f"{header}.{body}.")
+    assert isinstance(claims["b"], float)
+    assert claims["b"] == float(big)

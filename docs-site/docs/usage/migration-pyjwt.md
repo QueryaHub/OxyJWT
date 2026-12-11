@@ -38,4 +38,16 @@ Compare decoded claims rather than bytes: claim keys always sort in OxyJWT, and 
 `orjson>=3.0` floor reflects the APIs actually used (`OPT_NON_STR_KEYS`, the `default`
 hook, `JSONDecodeError`).
 
+## Payload fidelity (depth and big integers)
+
+- **Integers beyond 64 bits**: PyJWT's `json` round-trips arbitrary ints exactly.
+  orjson rejects `> 2**64` at encode time — OxyJWT wraps that `TypeError` in an
+  `EncodeError` naming the 64-bit limit (encode snowflake-style IDs as strings);
+  at decode time serde_json widens them to `float`. Pinned by
+  `test_bigint_claim_parity_divergence`.
+- **Nesting depth**: orjson caps encode depth (~255 levels); the Rust decoder caps
+  claims nesting at 4096 levels (`DecodeError` beyond it). Everything OxyJWT
+  encodes decodes back on both verified and unverified paths — serde_json's old
+  implicit 128-level limit used to reject its own encoder's output.
+
 For behavior questions, run the test suite or compare a specific call with `import jwt` and `import oxyjwt` on the same inputs (tests under `tests/` include parity-style checks when PyJWT is installed).

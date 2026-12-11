@@ -368,6 +368,10 @@ impl<'de> serde::de::Visitor<'de> for HeaderSummaryVisitor {
 fn parse_header_alg_from_slice(
     header_bytes: &[u8],
 ) -> Result<FastHeaderSummary, errors::DecodeFail> {
+    // This Deserializer keeps serde_json's implicit 128-level recursion
+    // limit: the `unbounded_depth` disable lives on the claims deserializer
+    // only (claims.rs counts depth itself there). A pathological header
+    // fails with a clean DecodeError instead of overflowing the stack.
     let mut de = serde_json::Deserializer::from_slice(header_bytes);
     let summary = de.deserialize_any(HeaderSummaryVisitor).map_err(|e| {
         let msg = e.to_string();

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import time
 
 import pytest
@@ -143,3 +144,17 @@ def test_custom_header_values_must_be_strings() -> None:
         match="must be a string for custom JWT header parameters",
     ):
         oxyjwt.encode({"exp": int(time.time()) + 60}, "secret", headers={"n": 123})
+
+
+def test_deep_header_rejected_with_clean_error() -> None:
+    # The header parse keeps serde_json's 128-level recursion limit (the
+    # depth counter lives on the claims path only); a pathological header
+    # fails with a clean DecodeError instead of overflowing the stack.
+    header = '{"a":' * 200 + "1" + "}" * 200
+    header_b64 = (
+        base64.urlsafe_b64encode(header.encode()).rstrip(b"=").decode()
+    )
+    body_b64 = base64.urlsafe_b64encode(b'{"sub":"u"}').rstrip(b"=").decode()
+    token = f"{header_b64}.{body_b64}."
+    with pytest.raises(oxyjwt.DecodeError, match="recursion limit"):
+        oxyjwt.decode_unverified(token)
