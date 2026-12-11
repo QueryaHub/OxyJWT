@@ -65,11 +65,13 @@ claims = oxyjwt.decode(
     token,
     key,
     algorithms=["HS256"],
-    require=["exp", "sub"],
+    options={"require": ["exp", "sub"]},
 )
 ```
 
-Then validate your own business rules after decoding.
+Then validate your own business rules after decoding. (A bare `require=` kwarg
+is accepted for PyJWT 2.x compatibility but only warns and is ignored — see
+[Decoding — Required Claims](usage/decoding.md#required-claims).)
 
 ## Keep Secrets Out Of Source Code
 
@@ -99,7 +101,12 @@ OxyJWT rejects compact JWT strings larger than **256 KiB** (same order of magnit
 
 Under RFC 7515 §4.1.11, any extension header specified in the `crit` (Critical) array MUST be understood and processed by the recipient. If an unrecognized header is listed, or if `crit` itself contains invalid types or empty lists, the token must be rejected.
 
-OxyJWT strictly enforces this rule in the native Rust core on **both verified and unverified decode paths**. This prevents attackers from bypassing security checks or injecting arbitrary extension claims into tokens. Only RFC 7797 unencoded payload (`b64`) is accepted if recognized; all unknown critical extensions trigger immediate rejection with `DecodeError`.
+OxyJWT enforces this rule in the native Rust core on **verified decode**, and
+on the **unverified `decode_complete`** path, where the header is validated
+before the claims are returned. `decode_unverified` is inspection-only and
+does not check `crit`. Only RFC 7797 unencoded payload (`b64`) is accepted as
+a recognized critical extension; unknown critical extensions are rejected with
+`InvalidTokenError`.
 
 ## JWK Key Usage Restrictions (`use`)
 

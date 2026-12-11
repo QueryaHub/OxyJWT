@@ -191,7 +191,7 @@ Performance release. Verified `decode` is about **2.3× faster** and `encode` ab
 **1.2× faster** than 0.6.0 on the HS256 hot path, with no change to any successful
 decode or encode result. Measured locally with CPython 3.14 on Linux/x86-64;
 absolute numbers vary by machine. The API remains pre-1.0 (Beta). See
-[`docs-site/docs/versioning.md`](docs-site/docs/versioning.md) and [`SECURITY.md`](SECURITY.md).
+[`Versioning`](https://github.com/QueryaHub/OxyJWT/blob/main/docs-site/docs/versioning.md) and [`SECURITY.md`](https://github.com/QueryaHub/OxyJWT/blob/main/SECURITY.md).
 
 ### Upgrading from 0.6.0
 
@@ -271,7 +271,7 @@ pip install -U oxyjwt
 
 ## [0.6.0] — 2026-08-26
 
-Security, JWKS hardening, and performance release: RFC 8725 token-type validation, JWKS refresh throttling, stricter RFC 7797 `crit` handling, thread-safe JWK materialization, and encode/decode hot-path improvements. The API remains pre-1.0 (Beta). See [`docs-site/docs/versioning.md`](docs-site/docs/versioning.md) and [`SECURITY.md`](SECURITY.md).
+Security, JWKS hardening, and performance release: RFC 8725 token-type validation, JWKS refresh throttling, stricter RFC 7797 `crit` handling, thread-safe JWK materialization, and encode/decode hot-path improvements. The API remains pre-1.0 (Beta). See [`Versioning`](https://github.com/QueryaHub/OxyJWT/blob/main/docs-site/docs/versioning.md) and [`SECURITY.md`](https://github.com/QueryaHub/OxyJWT/blob/main/SECURITY.md).
 
 ### Upgrading from 0.5.0
 

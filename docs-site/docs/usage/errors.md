@@ -25,6 +25,10 @@ except oxyjwt.InvalidTokenError:
 OxyJWTError
 ├── EncodeError
 ├── InvalidKeyError
+├── PyJWKError
+├── PyJWKSetError
+├── PyJWKClientError
+│   └── PyJWKClientConnectionError
 └── InvalidTokenError
     ├── DecodeError
     │   └── InvalidSignatureError
@@ -38,6 +42,8 @@ OxyJWTError
     └── MissingRequiredClaimError
 ```
 
+The `PyJWK*` family covers JWK/JWKS handling (`PyJWK`, `PyJWKSet`, `PyJWKClient`); `PyJWKClientConnectionError` is a `PyJWKClientError` subclass raised for HTTP/URL failures.
+
 ## Common Errors
 
 | Exception | Typical cause |
@@ -48,8 +54,10 @@ OxyJWTError
 | `InvalidAudienceError` | Token `aud` does not match `audience`. |
 | `InvalidIssuerError` | Token `iss` does not match `issuer`. |
 | `InvalidAlgorithmError` | Unsupported algorithm, `none`, empty allow-list, or mismatched key family. |
-| `MissingRequiredClaimError` | A claim listed in `require` is missing. |
+| `MissingRequiredClaimError` | A claim listed in `require` is missing (carries `.claim` with the claim name). |
 | `InvalidKeyError` | Key material cannot be parsed or is used with the wrong API. |
+| `PyJWKClientConnectionError` | JWKS fetch failed (HTTP error, timeout, DNS). |
+| `PyJWKSetError` | JWKS document malformed (not an object, no `keys`, oversized). |
 
 ## Authentication Failures
 
