@@ -613,6 +613,30 @@ def test_jti_validation_parity() -> None:
         jwt.decode(p_tok, secret, algorithms=["HS256"], options=opts)
     )
 
+    # Order lock: a bad jti together with a bad audience — the audience
+    # error wins in both libraries (jti validates last, PyJWT order). The
+    # fractional-leeway case runs both validation layers, so it pins the
+    # cross-layer agreement as well.
+    payload = {"jti": 123, "aud": "wrong", "exp": future}
+    o_tok = oxyjwt.encode(payload, secret)
+    p_tok = jwt.encode(payload, secret)
+    for leeway in (0, 0.5):
+        o_err = p_err = None
+        try:
+            oxyjwt.decode(
+                o_tok, secret, algorithms=["HS256"], audience="right", leeway=leeway
+            )
+        except Exception as e:
+            o_err = e
+        try:
+            jwt.decode(
+                p_tok, secret, algorithms=["HS256"], audience="right", leeway=leeway
+            )
+        except Exception as e:
+            p_err = e
+        assert type(o_err).__name__ == "InvalidAudienceError"
+        assert type(p_err).__name__ == "InvalidAudienceError"
+
     # Unverified decode: verify_jti defaults False when verify_signature is
     # False (PyJWT _merge_options), so a non-string jti is accepted.
     with warnings.catch_warnings():
