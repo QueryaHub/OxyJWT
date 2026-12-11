@@ -110,3 +110,36 @@ def test_decode_with_custom_header_fields() -> None:
         algorithms=["HS256"],
     )
     assert claims == {"sub": "user42"}
+
+
+def test_raw_key_rejected_on_decode_side_for_asymmetric_algorithms() -> None:
+    # The decode side of the key-confusion check ("No Key Confusion" in
+    # the README): a raw str/bytes key is HMAC-only in both directions.
+    token = oxyjwt.encode({"exp": int(time.time()) + 60}, "secret")
+    with pytest.raises(oxyjwt.InvalidKeyError, match="raw str/bytes keys"):
+        oxyjwt.decode(token, "secret", algorithms=["RS256"])
+
+
+def test_typed_rsa_key_rejected_for_hmac_allow_list(rsa_pair) -> None:
+    token = oxyjwt.encode(
+        {"exp": int(time.time()) + 60},
+        rsa_pair.encoding_key,
+        algorithm="RS256",
+    )
+    with pytest.raises(oxyjwt.InvalidAlgorithmError, match="allowed algorithms"):
+        oxyjwt.decode(token, rsa_pair.decoding_key, algorithms=["HS256"])
+
+
+def test_headers_must_be_a_json_object() -> None:
+    with pytest.raises(oxyjwt.EncodeError, match="headers must be a JSON object"):
+        oxyjwt.encode(
+            {"exp": int(time.time()) + 60}, "secret", headers=[("a", "b")]
+        )
+
+
+def test_custom_header_values_must_be_strings() -> None:
+    with pytest.raises(
+        oxyjwt.EncodeError,
+        match="must be a string for custom JWT header parameters",
+    ):
+        oxyjwt.encode({"exp": int(time.time()) + 60}, "secret", headers={"n": 123})

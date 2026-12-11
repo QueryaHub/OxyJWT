@@ -409,3 +409,16 @@ def test_explicit_typ_validation_missing_raises_when_required() -> None:
     with pytest.raises(oxyjwt.InvalidTokenError, match="Invalid token type"):
         oxyjwt.decode(token, "secret", algorithms=["HS256"], typ="access+jwt", options={"verify_exp": False})
 
+
+
+def test_nbf_and_iat_equal_now_decode_successfully() -> None:
+    # Inclusive boundaries: nbf == now and iat == now are valid; the
+    # second after nbf is not (ImmatureSignatureError).
+    now = int(time.time())
+    token = oxyjwt.encode(
+        {"sub": "u", "nbf": now, "iat": now, "exp": now + 60}, "secret"
+    )
+    assert oxyjwt.decode(token, "secret", algorithms=["HS256"])["sub"] == "u"
+    immature = oxyjwt.encode({"sub": "u", "nbf": now + 1, "exp": now + 60}, "secret")
+    with pytest.raises(oxyjwt.ImmatureSignatureError):
+        oxyjwt.decode(immature, "secret", algorithms=["HS256"])

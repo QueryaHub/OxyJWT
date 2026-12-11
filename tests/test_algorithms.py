@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import json
 import time
 
 import pytest
@@ -70,3 +72,21 @@ def test_rsa_encoding_key_signs_correctly_across_repeated_calls(
 def test_rsa_encoding_key_rejects_malformed_pem_at_construction() -> None:
     with pytest.raises(oxyjwt.InvalidKeyError):
         oxyjwt.EncodingKey.from_rsa_pem(b"not a pem encoded key")
+
+
+def test_uncompiled_algorithm_in_header_rejected_on_decode() -> None:
+    # A hand-built token whose header claims ES512 — outside the compiled
+    # algorithm set. The decode side must reject it with the same error
+    # the encode side gives for an unsupported algorithm name.
+    header = (
+        base64.urlsafe_b64encode(json.dumps({"alg": "ES512"}).encode())
+        .rstrip(b"=")
+        .decode()
+    )
+    body = base64.urlsafe_b64encode(b'{"exp": 9999999999}').rstrip(b"=").decode()
+    sig = base64.urlsafe_b64encode(b"\x00" * 66).rstrip(b"=").decode()
+    token = f"{header}.{body}.{sig}"
+    with pytest.raises(
+        oxyjwt.InvalidAlgorithmError, match="unsupported JWT algorithm"
+    ):
+        oxyjwt.decode(token, "secret", algorithms=["ES512"])
