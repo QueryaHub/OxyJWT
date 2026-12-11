@@ -12,23 +12,39 @@ from urllib.parse import urlparse
 
 import orjson
 
-from oxyjwt import _oxyjwt
+from oxyjwt import __version__, _oxyjwt
 from oxyjwt.exceptions import InvalidAlgorithmError
 from oxyjwt.jwk import PyJWK, PyJWKSet
 from oxyjwt.jwk_exc import PyJWKClientConnectionError, PyJWKClientError
 from oxyjwt.warnings import InsecureJWKSUriWarning
 
-_DEFAULT_UA = "OxyJWT-PyJWKClient/0.7 (+https://github.com/QueryaHub/OxyJWT)"
+# Derived from the package version: a hardcoded string silently rots on
+# every release (it said 0.7 while the package moved on).
+_DEFAULT_UA = f"OxyJWT-PyJWKClient/{__version__} (+https://github.com/QueryaHub/OxyJWT)"
 _DEFAULT_MAX_JWKS_BYTES = 256 * 1024
 
 
-def _read_limited_body(resp: Any, max_bytes: int) -> bytes:
-    data = resp.read(max_bytes + 1)
-    if len(data) > max_bytes:
-        raise PyJWKClientError(
-            f"JWKS response exceeds max_bytes limit ({max_bytes} bytes)"
-        )
-    return data
+def _read_limited_body(resp: Any, max_bytes: int, deadline: float) -> bytes:
+    # urlopen's timeout applies per blocking socket call, so a server that
+    # dribbles bytes (or stalls mid-body) would never trip it. Read in small
+    # chunks against a monotonic deadline instead, so the *total* fetch
+    # budget holds; resp.fp is the buffered http.client.HTTPResponse.
+    body = resp.fp
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        if time.monotonic() >= deadline:
+            raise TimeoutError("JWKS fetch exceeded the total timeout budget")
+        chunk = body.read1(65536)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+        if total > max_bytes:
+            raise PyJWKClientError(
+                f"JWKS response exceeds max_bytes limit ({max_bytes} bytes)"
+            )
+    return b"".join(chunks)
 
 
 def _merge_request_headers(extra: Mapping[str, Any] | None) -> dict[str, str]:
@@ -112,11 +128,12 @@ class PyJWKClient:
             headers=self._headers,
             method="GET",
         )
+        deadline = time.monotonic() + self.timeout
         try:
             with urllib.request.urlopen(
                 req, timeout=self.timeout, context=self._ssl_context
             ) as resp:
-                return _read_limited_body(resp, self._max_bytes)
+                return _read_limited_body(resp, self._max_bytes, deadline)
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise PyJWKClientConnectionError(str(e) or type(e).__name__) from e
 
@@ -195,13 +212,30 @@ class PyJWKClient:
                     self._kid_lru.move_to_end(kid)
                     return cached
         jwks = self.get_jwk_set(refresh=False)
+        # Capture the set generation (fetch timestamp) so a concurrent
+        # refresh that clears the LRU underneath us cannot leave a stale-set
+        # key in the fresh cache. None when tier-1 caching is off — then LRU
+        # staleness across fetches is by design (PyJWT parity).
+        with self._lock:
+            generation = self._jwk_set_fetched_at
         try:
             jwk = jwks[kid]
         except KeyError:
             jwks = self.get_jwk_set(refresh=True)
-            jwk = jwks[kid]
+            with self._lock:
+                generation = self._jwk_set_fetched_at
+            try:
+                jwk = jwks[kid]
+            except KeyError:
+                raise PyJWKClientError(
+                    f'Unable to find a signing key that matches: "{kid}"'
+                ) from None
         if self._cache_keys:
             with self._lock:
+                if self._jwk_set_fetched_at != generation:
+                    # The set was refreshed between resolution and insert;
+                    # the resolved key belongs to a stale set — skip caching.
+                    return jwk
                 self._kid_lru[kid] = jwk
                 while len(self._kid_lru) > self._max_cached_keys:
                     self._kid_lru.popitem(last=False)
