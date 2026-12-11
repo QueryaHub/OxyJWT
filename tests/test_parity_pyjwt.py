@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import time
+import warnings
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -574,3 +575,112 @@ def test_custom_string_header_encode_parity() -> None:
         "X-Custom": "trace-1",
         "tenant": "acme",
     }
+
+
+def test_jti_validation_parity() -> None:
+    # PyJWT validates jti (verify_jti defaults True): a present jti must be
+    # a string — an explicit null included.
+    secret = "parity-secret-key-32-bytes-long!"
+    future = int(time.time()) + 300
+
+    def outcome(fn) -> tuple:
+        try:
+            return ("ok", fn())
+        except Exception as e:
+            return ("err", type(e).__name__, str(e))
+
+    for jti in ("abc", 123, None, ["x"], True):
+        payload = {"jti": jti, "sub": "u", "exp": future}
+        o_tok = oxyjwt.encode(payload, secret)
+        p_tok = jwt.encode(payload, secret)
+        # Fast verified path (Rust claims_validate) ...
+        assert outcome(lambda: oxyjwt.decode(o_tok, secret, algorithms=["HS256"])) == (
+            outcome(lambda: jwt.decode(p_tok, secret, algorithms=["HS256"]))
+        )
+        # ... and the general path (Python _validate_jti_field).
+        assert outcome(
+            lambda: oxyjwt.decode(o_tok, secret, algorithms=["HS256"], options={"verify_jti": True})
+        ) == outcome(
+            lambda: jwt.decode(p_tok, secret, algorithms=["HS256"], options={"verify_jti": True})
+        )
+
+    # verify_jti False accepts a non-string jti in both.
+    payload = {"jti": 123, "sub": "u", "exp": future}
+    o_tok = oxyjwt.encode(payload, secret)
+    p_tok = jwt.encode(payload, secret)
+    opts = {"verify_jti": False}
+    assert oxyjwt.decode(o_tok, secret, algorithms=["HS256"], options=opts) == (
+        jwt.decode(p_tok, secret, algorithms=["HS256"], options=opts)
+    )
+
+    # Unverified decode: verify_jti defaults False when verify_signature is
+    # False (PyJWT _merge_options), so a non-string jti is accepted.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        o_unv = oxyjwt.decode(o_tok, secret, options={"verify_signature": False})
+        p_unv = jwt.decode(p_tok, secret, options={"verify_signature": False})
+    assert o_unv == p_unv
+
+
+def test_hmac_short_key_warning_parity() -> None:
+    # PyJWT (2.10+) warns when an HMAC key is below the RFC 7518 §3.2
+    # minimum (the hash digest size); the message is identical.
+    cases = [
+        ("short-secret-1234", "HS256", 17, 32, "SHA256"),
+        (b"x" * 32, "HS256", 32, 32, "SHA256"),  # boundary: silent
+        (b"x" * 47, "HS384", 47, 48, "SHA384"),
+        (b"x" * 48, "HS384", 48, 48, "SHA384"),  # boundary: silent
+        (b"x" * 63, "HS512", 63, 64, "SHA512"),
+    ]
+    for key, alg, length, min_length, hash_name in cases:
+        expected: list[str] = []
+        if length < min_length:
+            expected = [
+                f"The HMAC key is {length} bytes long, which is below "
+                f"the minimum recommended length of {min_length} bytes for "
+                f"{hash_name}. See RFC 7518 Section 3.2."
+            ]
+        for mod in (oxyjwt, jwt):
+            with warnings.catch_warnings(record=True) as rec:
+                warnings.simplefilter("always")
+                mod.encode({"sub": "u"}, key, algorithm=alg)
+            messages = [
+                str(w.message)
+                for w in rec
+                if w.category.__name__ == "InsecureKeyLengthWarning"
+            ]
+            assert messages == expected, (mod.__name__, alg, length, messages)
+
+    # enforce_minimum_key_length raises instead of warning (both).
+    short = "short-secret-1234"
+    o_api = oxyjwt.PyJWT(options={"enforce_minimum_key_length": True})
+    p_api = jwt.PyJWT(options={"enforce_minimum_key_length": True})
+
+    def outcome(fn) -> tuple:
+        try:
+            return ("ok", fn())
+        except Exception as e:
+            return ("err", type(e).__name__, str(e))
+
+    assert outcome(lambda: o_api.encode({"sub": "u"}, short)) == outcome(
+        lambda: p_api.encode({"sub": "u"}, short)
+    )
+
+    # OxyJWT extension: EncodingKey.from_secret keys get the same check
+    # (the secret length is exposed as EncodingKey.hmac_secret_len).
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        oxyjwt.encode(
+            {"sub": "u"}, oxyjwt.EncodingKey.from_secret(short), algorithm="HS256"
+        )
+    assert [
+        str(w.message)
+        for w in rec
+        if w.category.__name__ == "InsecureKeyLengthWarning"
+    ] == [
+        "The HMAC key is 17 bytes long, which is below "
+        "the minimum recommended length of 32 bytes for SHA256. "
+        "See RFC 7518 Section 3.2."
+    ]
+    # A PEM-derived key reports None and never warns on length.
+    assert oxyjwt.EncodingKey.from_secret(short).hmac_secret_len == 17
