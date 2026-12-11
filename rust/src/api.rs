@@ -233,7 +233,7 @@ fn sign_with_cached_rsa_key(
     let rng = SystemRandom::new();
     key_pair
         .sign(padding, &rng, message, &mut signature)
-        .map_err(|_| errors::encode_error("failed to sign with RSA key"))?;
+        .map_err(|e| errors::encode_error(format!("failed to sign with RSA key: {e}")))?;
     Ok(signature)
 }
 
