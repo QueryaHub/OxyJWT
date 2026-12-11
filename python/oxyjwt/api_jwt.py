@@ -163,12 +163,16 @@ class PyJWT:
         # with serde_json's BTreeMap. Serializing once with orjson and handing
         # the bytes to Rust is the cheaper of the two equivalent routes.
         _ = sort_headers
+        # OPT_NON_STR_KEYS: json.dumps (and PyJWT) coerce int/float/bool/None
+        # claim keys to their JSON spellings ("1", "1.5", "true", "null");
+        # orjson rejects non-str keys without the flag.
+        _non_str = orjson.OPT_SORT_KEYS | orjson.OPT_NON_STR_KEYS
         if json_encoder is None:
-            body_b = orjson.dumps(pl, option=orjson.OPT_SORT_KEYS)
+            body_b = orjson.dumps(pl, option=_non_str)
         else:
             body_b = orjson.dumps(
                 pl,
-                option=orjson.OPT_SORT_KEYS,
+                option=_non_str,
                 default=_json_default_from_encoder(json_encoder),
             )
         return _oxyjwt.encode_json(body_b, key, alg, headers)
