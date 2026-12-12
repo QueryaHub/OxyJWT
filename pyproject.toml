@@ -85,6 +85,13 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 show_error_codes = true
 
+[tool.coverage.report]
+# Ratchet, not decoration: every `pytest --cov` run (CI matrix included) fails
+# when TOTAL statement coverage drops below this. Measured 90% (666 stmts,
+# Python 3.14, December 2026); the 2-point margin absorbs per-interpreter
+# drift between matrix legs. Raise it as coverage grows.
+fail_under = 88
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["python"]
