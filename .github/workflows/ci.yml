@@ -6,6 +6,9 @@ on:
     branches: [main, dev]
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test Python ${{ matrix.python-version }}
@@ -62,7 +65,10 @@ jobs:
           .venv/bin/python -m pytest $COV_ARGS
 
       - name: Upload coverage report
-        if: matrix.python-version == '3.12'
+        # Skipped inside release.yml's workflow_call: its publish job merges
+        # every artifact of the run into dist/ for PyPI, and coverage.xml
+        # there would ride along into the release files.
+        if: matrix.python-version == '3.12' && github.event_name != 'workflow_call'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-xml
