@@ -44,7 +44,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   benchmark:
@@ -52,9 +52,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          # Fetch all history so push to main works smoothly
-          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -123,15 +120,41 @@ jobs:
             echo "" >> $GITHUB_STEP_SUMMARY
           fi
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-results
+          path: benchmark-results/
+
+  publish:
+    name: Publish benchmark README update
+    # Only scheduled/dispatch runs publish; PR and push runs stay read-only.
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.update_readme)
+    needs: benchmark
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so the README commit can be pushed to main.
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: benchmark-results
+          path: benchmark-results
+
       - name: Update README benchmark table
-        if: success() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.update_readme))
         run: |
-          .venv/bin/python scripts/update_readme_benchmarks.py \
+          python3 scripts/update_readme_benchmarks.py \
             --json benchmark-results/ci-bench.json \
             --readme README.md
 
       - name: Commit and push updated README to main
-        if: success() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.update_readme)) && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -142,9 +165,3 @@ jobs:
           else
             echo "No changes in README.md to commit."
           fi
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: benchmark-results
-          path: benchmark-results/
