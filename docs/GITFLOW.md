@@ -65,12 +65,14 @@ pytest
    ```
 6. After review and green CI, squash-merge or merge commit into `dev`.
    Direct pushes to `dev` also run [CI](.github/workflows/ci.yml) (same jobs as PRs).
-7. Sync again, then delete the feature branch:
+7. Sync again, then delete the local feature branch. The remote copy is
+   auto-deleted when the PR merges (repo setting: *Automatically delete head
+   branches*), so a post-merge `git push origin --delete` only fails with
+   "remote ref does not exist" — needed just for branches never merged:
    ```bash
    git fetch --all --prune
    git checkout dev && git pull --ff-only origin dev
    git branch -d issue/42-jwks-refresh-on-miss
-   git push origin --delete issue/42-jwks-refresh-on-miss   # if pushed
    ```
 8. Ensure the issue is **closed** (auto via `Closes #N` in PR body, or `gh issue close N`).
 
