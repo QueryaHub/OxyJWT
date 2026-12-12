@@ -20,7 +20,7 @@ The Python package lives under `python/`. Pytest is configured to prefer that tr
 - `cargo fmt --manifest-path rust/Cargo.toml --check`
 - `cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings`
 - `cargo test --manifest-path rust/Cargo.toml`
-- `pytest` (with optional `pytest --cov=oxyjwt`)
+- `pytest` (with optional `pytest --cov=oxyjwt` — gated by the `fail_under` coverage ratchet in `pyproject.toml`)
 - `mkdocs build --strict -f docs-site/mkdocs.yml` if you change documentation
 
 ## Branching (0.4.0)

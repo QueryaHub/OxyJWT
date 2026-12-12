@@ -47,6 +47,11 @@ cargo test --manifest-path rust/Cargo.toml
 .venv/bin/python -m pytest --cov=oxyjwt --cov-report=term-missing
 ```
 
+Coverage is ratcheted, not decorative: `[tool.coverage.report] fail_under` in
+`pyproject.toml` (currently **88**) fails this command — and every CI matrix
+leg — when total statement coverage drops below it. Raise the threshold as
+coverage grows; the 3.12 CI leg also uploads `coverage.xml` as an artifact.
+
 ## Contributing
 
 See [`CONTRIBUTING.md`](https://github.com/QueryaHub/OxyJWT/blob/main/CONTRIBUTING.md) in the repository root for PR expectations and security reporting (`SECURITY.md`).
