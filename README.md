@@ -37,12 +37,12 @@ Measured on modern Linux hardware comparing median operations per second (`ops/s
 <!-- BENCHMARK_TABLE_START -->
 | Algorithm | Operation | OxyJWT | PyJWT | Authlib | python-jose | OxyJWT Speedup |
 | :--- | :--- | ---: | ---: | ---: | ---: | :---: |
-| **HS256** | **Encode** | **597,012** | 55,928 | 51,148 | 66,961 | **~10.7× faster** 🚀 |
-| **HS256** | **Decode** | **431,802** | 30,455 | 49,712 | 33,159 | **~14.2× faster** 🚀 |
-| **EdDSA** | **Encode** | **51,794** | 13,354 | 11,547 | *N/A* | **~3.9× faster** 🚀 |
-| **EdDSA** | **Decode** | **24,858** | 7,814 | 7,398 | *N/A* | **~3.2× faster** 🚀 |
-| **RS256** | **Decode** | **45,293** | 14,023 | 18,609 | 16,642 | **~3.2× faster** 🚀 |
-| **ES256** | **Encode** | **31,596** | 16,582 | 13,869 | 16,223 | **~1.9× faster** 🚀 |
+| **HS256** | **Encode** | **751,449** | 75,341 | 74,924 | 98,508 | **~10.0× faster** 🚀 |
+| **HS256** | **Decode** | **534,795** | 47,072 | 72,361 | 51,130 | **~11.4× faster** 🚀 |
+| **EdDSA** | **Encode** | **82,368** | 20,922 | 17,725 | *N/A* | **~3.9× faster** 🚀 |
+| **EdDSA** | **Decode** | **37,943** | 12,074 | 12,664 | *N/A* | **~3.1× faster** 🚀 |
+| **RS256** | **Decode** | **62,172** | 20,293 | 26,935 | 12,252 | **~3.1× faster** 🚀 |
+| **ES256** | **Encode** | **48,313** | 25,648 | 21,747 | 24,937 | **~1.9× faster** 🚀 |
 <!-- BENCHMARK_TABLE_END -->
 
 > [!NOTE]
